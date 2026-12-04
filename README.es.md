@@ -16,9 +16,9 @@ Este fork de [XRPCode](https://github.com/Open-STEM/XRPCode) (el editor web del 
 
 ## Estado
 
-> **Experimental.** Todo se ha probado **solo en simulación**. No se ha probado en un XRP real: los valores por defecto del control (velocidad máxima, ganancias, sentido del giroscopio) son estimaciones y hay que calibrarlos ([guía](docs/pages/calibrar.md)). Los servos todavía no están soportados por `pybricks_xrp`.
+> **Experimental.** La librería y los bloques se desarrollaron y probaron en simulación. Una primera prueba en un XRP real hizo que el robot se moviera, pero su precisión, el sentido del giroscopio y las ganancias del control **todavía no se han medido ni calibrado**. Los valores por defecto (velocidad máxima, ganancias, sentido del giroscopio) son estimaciones y hay que calibrarlos ([guía](docs/pages/calibrar.md)). Los servos todavía no están soportados por `pybricks_xrp`.
 
-## Inicio rápido
+## Inicio rápido (solo el editor)
 
 ```bash
 git clone https://github.com/xhuderlanz/XRPCode.git
@@ -26,11 +26,65 @@ cd XRPCode
 python3 -m http.server 8080 --bind 127.0.0.1
 ```
 
-1. Abre <http://127.0.0.1:8080/index.html> en **Chrome o Edge**.
-2. Conecta el XRP (**CONNECT XRP**) y sube [`pybricks_xrp/pybricks_xrp.py`](pybricks_xrp/pybricks_xrp.py) a la carpeta `/lib` del robot con **File ▸ Upload to XRP**.
-3. Crea un archivo Blockly y arma `set up` + `program`. Sigue [Tu primer programa](docs/pages/primer-programa.md).
+Abre <http://127.0.0.1:8080/index.html> en **Chrome o Edge**. Sin robot puedes armar programas de bloques y ver el Python que generan. La documentación se lee en <http://127.0.0.1:8080/docs/index.html>. (También funciona publicada con GitHub Pages: son archivos estáticos.)
 
-La documentación completa se lee en <http://127.0.0.1:8080/docs/index.html>. (También funciona publicada con GitHub Pages: son archivos estáticos.)
+## Usarlo con un XRP real, paso a paso
+
+Necesitas un **XRP Controller** (RP2350; se incluye el firmware de la placa antigua RP2040, pero la librería no se ha probado en ella), un cable USB de datos, baterías, y **Chrome o Edge** (el editor habla con el robot por WebSerial; Brave también funcionó en las pruebas).
+
+### 1. Instalar MicroPython en el robot (solo si tiene otro firmware)
+
+Si el robot tenía otro firmware (por ejemplo el de **WPILib/FRC**), el editor no lo ve: **Connect via USB** solo lista placas que se identifican como el XRP con MicroPython. Instala MicroPython a mano:
+
+1. Conecta el robot por USB. Mantén pulsado **BOOTSEL**, pulsa y suelta **RESET**, y suelta **BOOTSEL**. Aparece una unidad llamada `RP2350` (o `RPI-RP2` en la placa antigua).
+2. Arrastra a esa unidad el archivo que corresponde, de este repositorio:
+   - `RP2350` → [`micropython/firmware2350.uf2`](micropython/firmware2350.uf2)
+   - `RPI-RP2` → [`micropython/firmware2040.uf2`](micropython/firmware2040.uf2)
+3. El robot se reinicia solo. Al instalar el firmware se borra todo lo que había guardado en el robot.
+
+### 2. Conectar desde el editor
+
+1. Inicia el servidor y abre el editor (ver *Inicio rápido*).
+2. **Cierra todas las demás pestañas de XRPCode**, incluida la oficial `xrpcode.wpi.edu`. El puerto serie solo lo puede abrir una página a la vez; si otra pestaña lo tiene, sale *Connection FAILED*.
+3. Pulsa **CONNECT XRP ▸ CONNECT VIA USB** y elige el robot.
+4. Si el editor avisa de que **los archivos de XRPLib están desactualizados**, pulsa **OK** y espera a que la barra llegue a 100 % (un minuto, más o menos). No desconectes el cable.
+
+### 3. Subir la librería (una sola vez)
+
+Sube [`pybricks_xrp/pybricks_xrp.py`](pybricks_xrp/pybricks_xrp.py) con **File ▸ Upload to XRP** y elige la carpeta **`/lib`** (no `/lib/XRPLib`, que el editor reescribe al actualizar). Al volver a instalar el firmware se borra, así que repite este paso tras cada cambio de firmware.
+
+Compruébalo en el panel **Shell**:
+
+```python
+import asyncio
+import pybricks_xrp
+```
+
+Si no sale ningún error, está listo. `ImportError: no module named 'pybricks_xrp'` significa que el archivo no está en `/lib`.
+
+### 4. Ejecutar un programa
+
+1. Crea un archivo Blockly y arma `set up` + `program`.
+2. **Enciende el robot:** baterías puestas y el interruptor de energía **encendido**. Solo con USB la placa funciona pero **los motores no**; el editor te avisa.
+3. Pon el robot en el suelo con espacio libre por delante.
+4. **File ▸ Save to XRP** (o **Cmd/Ctrl+S**) y pulsa **RUN**. Para detenerlo, pulsa el botón del robot o **STOP** en el editor.
+
+### 5. Calibrar
+
+Sigue la [guía de calibración](docs/pages/calibrar.md): sentido del giroscopio, diámetro de la rueda y separación entre ruedas, velocidad máxima de los motores y ganancias del control.
+
+### Si algo falla
+
+| Síntoma | Causa y solución |
+|---|---|
+| **Connect via USB** no hace nada o la lista está vacía | El robot no tiene MicroPython (paso 1), o el navegador no tiene WebSerial. |
+| *Connection FAILED. Check cable and try again* | Otra pestaña o programa tiene el puerto abierto. Cierra las demás pestañas de XRPCode, o cierra y vuelve a abrir el navegador. |
+| "Update in Progress" no termina | Estás usando el XRPCode original abierto como `/index.html`. Este fork lo corrige; recarga con Cmd/Ctrl+Shift+R. |
+| `UnicodeError` al pulsar RUN | El programa lo guardó el editor original, que escribía los caracteres no ASCII (`°`) como bytes inválidos. Este fork lo corrige; recarga, **Save to XRP** otra vez y pulsa RUN. |
+| `ImportError: no module named 'pybricks_xrp'` | Sube la librería a `/lib` (paso 3). |
+| El programa corre pero el robot no se mueve | Baterías e interruptor de energía (paso 4). |
+
+Más en la [página de solución de problemas](docs/pages/problemas.md).
 
 ## Estructura
 

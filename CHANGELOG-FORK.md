@@ -19,6 +19,8 @@ First version. **Experimental: tested in simulation only.**
 - `js/editor_wrapper.js`: uses the Pybricks renderer and theme; custom zoom buttons and Python panel; no trash can (its image did not load).
 - The Pybricks block palette replaces the original XRP palette.
 
+- READMEs and `docs/pages/instalar.md`: step-by-step instructions to use the fork with a real XRP (firmware, connection, library upload, running, troubleshooting).
+
 ### Fixed
 - `js/main.js`: the XRPLib update downloaded its files from `/index.html/lib/...` (404) when the editor was opened as `/index.html`, so the "Update in Progress" dialog never finished. The base URL now keeps only the page's folder.
 

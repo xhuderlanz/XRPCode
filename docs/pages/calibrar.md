@@ -1,6 +1,6 @@
 # Calibrar el robot
 
-> **No probado**: la librería se probó solo en simulación. Los valores por defecto (velocidad máxima, ganancias del control, sentido del giroscopio) son **estimaciones**. Hay que calibrarlos en tu robot antes de fiarte de él. Esta página es el orden recomendado.
+> **Poco probado**: la librería se desarrolló en simulación y en un XRP real solo se ha comprobado que el robot se mueve. Los valores por defecto (velocidad máxima, ganancias del control, sentido del giroscopio) son **estimaciones**. Hay que calibrarlos en tu robot antes de fiarte de él. Esta página es el orden recomendado.
 
 ## 1. El sentido del giroscopio
 

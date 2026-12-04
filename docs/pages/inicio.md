@@ -6,7 +6,7 @@ Esta documentación es de un **fork de XRPCode** (el editor web del robot XRP) q
 - **Una librería de Python, `pybricks_xrp`**, que hace que esos bloques funcionen en el XRP: motores con trayectorias que aceleran y frenan, base de tracción con giroscopio opcional y `multitask`.
 - **Un panel de Python** (botón `</>` del editor) para ver el código que generan los bloques.
 
-> **No probado en un XRP real.** Todo el comportamiento descrito aquí se probó en una simulación en computador, no en el robot. Antes de usarlo en una competencia sigue la guía de [calibración](#/calibrar).
+> **Poco probado en un XRP real.** El comportamiento descrito aquí se desarrolló y probó en una simulación en computador. Una primera prueba en un XRP real hizo que el robot se moviera, pero su precisión no se ha medido. Antes de usarlo en una competencia sigue la guía de [calibración](#/calibrar).
 
 ## Cómo funciona
 

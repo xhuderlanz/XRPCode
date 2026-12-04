@@ -1,6 +1,6 @@
 # Simulación y pruebas
 
-Las pruebas corren el código **real** de `pybricks_xrp.py` en tu computador, sin el robot. Solo el hardware es falso. Son lo único que se ha probado hasta ahora.
+Las pruebas corren el código **real** de `pybricks_xrp.py` en tu computador, sin el robot. Solo el hardware es falso. Son lo único que se ha probado de forma sistemática; en un XRP real solo se ha hecho una primera prueba de que el robot se mueve.
 
 ## Cómo ejecutarlas
 

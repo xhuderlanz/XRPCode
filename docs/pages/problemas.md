@@ -10,7 +10,7 @@ El firmware de MicroPython del XRP es antiguo. Actualízalo desde el editor.
 
 ## `UnicodeError` al pulsar RUN
 
-El editor subía los archivos con un byte por carácter, y los bloques guardan símbolos como `°` y `²` al final del programa. Este fork ya lo corrige (`js/repl.js` sube en UTF-8). Si aun así lo ves, recarga la página con Cmd+Shift+R para cargar la versión corregida y vuelve a pulsar RUN.
+El editor subía los archivos con un byte por carácter, y los bloques guardan símbolos como `°` y `²` al final del programa. Este fork ya lo corrige (`js/repl.js` sube en UTF-8). Si el archivo ya se guardó en el robot con la versión antigua, sigue dañado: RUN solo vuelve a guardar los programas con cambios sin guardar. Recarga la página (Cmd+Shift+R), guarda el programa otra vez con **File ▸ Save** (o cambia cualquier valor de un bloque) y pulsa RUN.
 
 ## No se mueve nada
 
