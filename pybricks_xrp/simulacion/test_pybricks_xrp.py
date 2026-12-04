@@ -63,6 +63,7 @@ class SimHW:
         self.x = 0.0
         self.y = 0.0
         self.button_pressed = False
+        self.button_script = None    # lista de (desde_s, hasta_s) en tiempo simulado: boton pulsado
         self.tones = []
         self.effort_log = []
 
@@ -119,6 +120,9 @@ class SimHW:
         self.heading_true = -v
 
     def button(self):
+        self._advance()
+        if self.button_script is not None:
+            return any(a <= self.last < b for a, b in self.button_script)
         return self.button_pressed
 
     def led(self, on):
@@ -392,6 +396,45 @@ r = pb.run_task(t_button())
 check("boton: detiene el programa", r is None, str(r))
 check("boton: motores parados", hw.m[1].mode == "coast" and hw.m[2].mode == "coast")
 check("boton: no llego a 5000 mm", db.distance() < 1000, "%.0f mm" % db.distance())
+
+# empezar con el boton y detener con el mismo boton
+hw = fresh(slip=1.0)
+left = pb.Motor(pb.Port.A)
+right = pb.Motor(pb.Port.B)
+db = pb.DriveBase(left, right, 60, 155)
+xhub = pb.XRPHub()
+hw.button_script = [(0.5, 0.65), (3.0, 3.15)]       # 1.a pulsacion: empezar; 2.a: detener
+
+
+async def t_start_button():
+    t_wait = vtime(hw)
+    await xhub.buttons.wait_for_press()
+    ts["start"] = vtime(hw)
+    ts["dist_at_start"] = db.distance()
+    await db.straight(5000)
+    return "termino"
+
+
+ts = {}
+r = pb.run_task(t_start_button())
+check("boton para empezar: no empieza antes de soltar el boton", ts["start"] >= 0.65, "%.2f s" % ts["start"])
+check("boton para empezar: la 1.a pulsacion no detiene el programa", close(ts["dist_at_start"], 0, 1), "%.1f mm" % ts["dist_at_start"])
+check("boton para empezar: la 2.a pulsacion lo detiene", r is None and 50 < db.distance() < 900, "%.0f mm" % db.distance())
+check("boton para empezar: motores sueltos al final", hw.m[1].mode == "coast")
+
+# mantener el boton pulsado al empezar el programa no lo detiene ni lo inicia
+hw = fresh(slip=1.0)
+xhub = pb.XRPHub()
+hw.button_script = [(0.0, 0.3), (1.0, 1.1)]          # ya pulsado al empezar; suelta; vuelve a pulsar
+
+
+async def t_held():
+    await xhub.buttons.wait_for_press()
+    return vtime(hw)
+
+
+t_held_end = pb.run_task(t_held())
+check("boton ya pulsado al empezar: espera una pulsacion nueva", t_held_end is not None and t_held_end >= 1.1, str(t_held_end))
 
 # StopWatch
 hw = fresh()

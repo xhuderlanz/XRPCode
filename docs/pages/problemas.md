@@ -12,6 +12,14 @@ El firmware de MicroPython del XRP es antiguo. Actualízalo desde el editor.
 
 El editor subía los archivos con un byte por carácter, y los bloques guardan símbolos como `°` y `²` al final del programa. Este fork ya lo corrige (`js/repl.js` sube en UTF-8). Si el archivo ya se guardó en el robot con la versión antigua, sigue dañado: RUN solo vuelve a guardar los programas con cambios sin guardar. Recarga la página (Cmd+Shift+R), guarda el programa otra vez con **File ▸ Save** (o cambia cualquier valor de un bloque) y pulsa RUN.
 
+## `SyntaxError: 'await' outside function`
+
+Un bloque de movimiento o de espera quedó dentro de **`set up`**, que va en el nivel principal del programa, donde `await` no se puede usar. En `set up` solo van motores, base y sensores. Los movimientos y esperas, como `wait for button press`, van **debajo de `program`**. Este fork ya saca esos bloques de `set up` y los ignora al generar el código; si ves el error, recarga el editor (Cmd+Shift+R).
+
+## `AttributeError: '_Buttons' object has no attribute 'wait_for_press'` (o parecido)
+
+El robot tiene una versión **antigua** de `pybricks_xrp.py`. Cada vez que cambia la librería hay que subirla de nuevo: **File ▸ Upload to XRP**, carpeta `/lib` ([Instalación](#/instalar)).
+
 ## No se mueve nada
 
 - ¿Los bloques están **pegados a `program`**? Los bloques sueltos no se ejecutan ([Set up y program](#/setup)).

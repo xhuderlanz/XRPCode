@@ -34,7 +34,7 @@ El XRP tiene además **conectores de servo** (hasta cuatro; la versión beta sol
 
 ## El botón y el programa
 
-Con `run_task()` (los bloques lo agregan solos), **pulsar el botón del XRP detiene el programa**, igual que el botón central de un hub de Pybricks: se cancelan todas las tareas y los motores quedan sueltos. El botón se ignora hasta que lo sueltes después de iniciar el programa.
+Con `run_task()` (los bloques lo agregan solos), **pulsar el botón del XRP detiene el programa**, igual que el botón central de un hub de Pybricks: se cancelan todas las tareas y los motores quedan sueltos. El botón se ignora hasta que lo sueltes después de iniciar el programa. Para **iniciar** el programa con el mismo botón, usa el bloque `wait for button press` ([Hub](#/hub/empezar-con-el-boton)): mientras espera, ese botón no lo detiene.
 
 > **Ojo**: si compites en WRO, revisa en el reglamento del año cómo debe ser el botón de inicio y parada de tu robot. Este proyecto no garantiza que cumpla.
 

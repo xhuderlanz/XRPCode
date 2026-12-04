@@ -255,7 +255,23 @@
             this.getInput("HEAD").appendField("set up");
             this.appendStatementInput("DEVICES").setCheck("pyb_setup");
             this.setStyle("pyb_program");
-            this.setTooltip("Configura el robot: motores, base y sensores.");
+            this.setTooltip("Configura el robot: motores, base y sensores. Aqui solo van bloques de dispositivos; los movimientos van en program.");
+            // Blockly deja conectar aqui cualquier bloque de instrucciones (su conexion no tiene tipo).
+            // Los que no son dispositivos se sacan del bloque: en set up un "await" daria SyntaxError.
+            this.setOnChange(function (e) {
+                if (this.isInFlyout || this.workspace.isDragging()) return;
+                let blk = this.getInputTargetBlock("DEVICES");
+                while (blk) {
+                    const next = blk.getNextBlock();
+                    if (!/^pyb_setup_/.test(blk.type)) {
+                        blk.unplug(false);
+                        blk.moveBy(60, 40);
+                        this.setWarningText("En set up solo van motores, base y sensores. Pon los movimientos debajo de program.");
+                        setTimeout(() => { try { this.setWarningText(null); } catch (err) { /* bloque borrado */ } }, 4000);
+                    }
+                    blk = next;
+                }
+            });
         },
     };
     GEN["pyb_setup"] = function () {
@@ -612,6 +628,19 @@
         return [v(b, "BUTTON", "Button.CENTER") + " in hub.buttons.pressed()", PY.ORDER_RELATIONAL];
     };
 
+    Blockly.Blocks["pyb_hub_wait_button"] = {
+        init: function () {
+            addHead(this, "button");
+            deviceInput(this, "hub");
+            this.appendDummyInput().appendField("wait for button press");
+            statement(this, "pyb_control");
+            this.setTooltip("Espera a que se pulse y se suelte el boton del XRP, por ejemplo para empezar. Mientras espera, el boton no detiene el programa.");
+        },
+    };
+    GEN["pyb_hub_wait_button"] = function () {
+        return "await hub.buttons.wait_for_press()\n";
+    };
+
     Blockly.Blocks["pyb_hub_stop_button"] = {
         init: function () {
             addHead(this, "stop");
@@ -909,7 +938,12 @@
             let main = "";
             for (const b of top) {
                 if (b.type === "pyb_setup") {
-                    setup += PY.statementToCode(b, "DEVICES").split("\n").map(l => l.replace(/^ {2}/, "")).join("\n");
+                    // solo bloques de dispositivos: cualquier otro (por ejemplo un "await") romperia el programa
+                    let dev = b.getInputTargetBlock("DEVICES");
+                    while (dev) {
+                        if (/^pyb_setup_/.test(dev.type)) setup += GEN[dev.type](dev);
+                        dev = dev.getNextBlock();
+                    }
                 } else if (b.type === "pyb_task") {
                     const body = PY.statementToCode(b, "DO") || PY.INDENT + "pass\n";
                     tasks += "async def " + pyName(b.getFieldValue("NAME")) + "():\n" + globalsLine(b) + body + "\n\n";
@@ -1035,6 +1069,7 @@
                 kind: "category", name: "Wait", colour: C.pyb_control[0], contents: [
                     blk("pyb_wait"),
                     blk("pyb_wait_until"),
+                    blk("pyb_hub_wait_button"),
                     blk("pyb_wait_forever"),
                 ],
             },

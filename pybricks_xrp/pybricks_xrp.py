@@ -190,6 +190,7 @@ def set_hardware(hw):
     _HW = hw
     _MOTORS.clear()
     _DRIVEBASES.clear()
+    _BTN_HOLD[0] = 0
 
 
 def _now():
@@ -1015,9 +1016,31 @@ class _IMU:
         self._off = HEADING_SIGN * _hw().imu_yaw() - angle
 
 
+_BTN_HOLD = [0]     # > 0: el programa esta usando el boton (wait_for_press), no debe detenerlo
+
+
 class _Buttons:
     def pressed(self):
         return {Button.CENTER} if _hw().button() else set()
+
+    async def wait_for_press(self):
+        """Espera a que se pulse y se suelte el boton del XRP (por ejemplo, para empezar).
+
+        Mientras espera, el boton no detiene el programa. Si el boton ya estaba pulsado,
+        primero espera a que lo suelten."""
+        hw = _hw()
+        _BTN_HOLD[0] += 1
+        try:
+            while hw.button():
+                await _sleep_ms(10)
+            while not hw.button():
+                await _sleep_ms(10)
+            await _sleep_ms(30)               # antirrebote
+            while hw.button():
+                await _sleep_ms(10)
+            await _sleep_ms(30)
+        finally:
+            _BTN_HOLD[0] -= 1
 
 
 class _Light:
@@ -1186,15 +1209,21 @@ async def _stop_button_watch(main_task):
     hw = _hw()
     while hw.button():                 # esperar a que suelten el boton de inicio
         await _sleep_ms(20)
+    prev = False
     while True:
         await _sleep_ms(20)
-        if _SYSTEM.stop_button is not None and hw.button():
+        now = hw.button()
+        # detiene solo con una pulsacion NUEVA, y no mientras el programa espera el boton
+        if now and not prev and not _BTN_HOLD[0] and _SYSTEM.stop_button is not None:
             main_task.cancel()
             return
+        prev = now
 
 
 def run_task(coro):
     """Corre el programa principal. El boton del XRP lo detiene (como el boton central del hub)."""
+
+    _BTN_HOLD[0] = 0
 
     async def _main():
         ctl = asyncio.create_task(_control_loop())

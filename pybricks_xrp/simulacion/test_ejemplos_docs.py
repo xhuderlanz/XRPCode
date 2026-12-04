@@ -96,6 +96,11 @@ check("tareas_con_carrera: avanza 600 mm", close(g["drive_base"].distance(), 600
 check("tareas_con_carrera: la pinza se detuvo en el tope y se abrio 90", close(g["pinza"].angle(), 110, 8), "%.1f" % g["pinza"].angle())
 check("tareas_con_carrera: imprime el angulo del tope", "la pinza se detuvo en" in out, out.strip())
 
+# iniciar_con_boton (el boton se pulsa a los 0.5 s y se suelta a los 0.65 s)
+hw, g, out, log = run_example("iniciar_con_boton.py", setup=lambda h: setattr(h, "button_script", [(0.5, 0.65)]))
+check("iniciar_con_boton: avanza 300 y gira 90 despues de pulsar", close(g["drive_base"].distance(), 300, 6) and close(g["drive_base"].angle(), 90, 3),
+      "%.1f mm, %.1f" % (g["drive_base"].distance(), g["drive_base"].angle()))
+
 # probar_giroscopio
 hw, g, out, log = run_example("probar_giroscopio.py")
 check("probar_giroscopio: imprime 50 lecturas", out.count("rumbo:") == 50, "%d" % out.count("rumbo:"))

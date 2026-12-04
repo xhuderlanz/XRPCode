@@ -81,7 +81,7 @@ Sin argumentos, cada método devuelve los valores actuales.
 | Atributo | Métodos |
 |---|---|
 | `hub.imu` | `heading()` (° continuo, sube a la derecha), `reset_heading(angle=0)` |
-| `hub.buttons` | `pressed()` → conjunto con `Button.CENTER` si está pulsado |
+| `hub.buttons` | `pressed()` → conjunto con `Button.CENTER` si está pulsado; `async wait_for_press()` espera una pulsación (y que se suelte) sin que el botón detenga el programa |
 | `hub.light` | `on(color=Color.WHITE)`, `off()` |
 | `hub.speaker` | `async beep(frequency=500, duration=100)` |
 | `hub.battery` | `voltage()` en mV |

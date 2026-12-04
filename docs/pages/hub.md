@@ -34,6 +34,26 @@ hub.system.set_stop_button(None)            # el botón no detiene el programa
 
 Con `none` el botón **deja de detener el programa**. Úsalo solo si tu programa necesita ese botón para otra cosa; recuerda que entonces solo podrás detenerlo con **Stop** en el editor.
 
+## Empezar con el botón
+
+El XRP tiene un solo botón de usuario, y se usa para **empezar** y para **detener**:
+
+@block pyb_hub_wait_button
+
+```python
+await hub.buttons.wait_for_press()
+```
+
+Espera a que se **pulse y se suelte** el botón del robot, y entonces el programa sigue. Pon este bloque al principio de `program` y el robot esperará a que lo inicies con el botón, sin tocar el computador:
+
+@example iniciar_con_boton.py
+
+- **Mientras el programa espera el botón, ese botón no lo detiene.** En cuanto sigue, el botón vuelve a servir para detener.
+- Si el botón ya estaba pulsado cuando llega a este bloque, espera a que lo suelten y a una pulsación nueva.
+- **No uses `wait until` con `button is pressed` para empezar**: esa misma pulsación también detendría el programa. Usa este bloque.
+
+> **No probado**: se probó en simulación. Para arrancar sin cable, XRPCode deja el robot configurado para ejecutar el último programa que corriste con RUN cuando lo enciendes (según el código del editor); no se ha comprobado en este robot. Los reglamentos de las competencias, como WRO, piden su propio botón de inicio y parada: revisa el del año.
+
 ## Detener el programa
 
 @block pyb_stop_program
