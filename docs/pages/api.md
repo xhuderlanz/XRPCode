@@ -1,0 +1,111 @@
+# Referencia de Python
+
+Todo lo que ofrece `pybricks_xrp`. Se importa con una línea y trae todos los nombres:
+
+```python
+from pybricks_xrp import *
+```
+
+Las funciones marcadas con `async` se usan con `await`. Los argumentos con `=` son opcionales.
+
+## Constantes
+
+| Nombre | Valores |
+|---|---|
+| `Port` | `A`, `B`, `C`, `D` (los 4 motores del XRP) |
+| `Direction` | `CLOCKWISE` (1), `COUNTERCLOCKWISE` (−1) |
+| `Stop` | `COAST` (suelto), `BRAKE` (frenado), `HOLD` (sujeto), `NONE` (sin frenar), `COAST_SMART` (igual que `COAST`) |
+| `Button` | `CENTER` |
+| `Side` | `LEFT`, `RIGHT`, `MIDDLE` |
+| `Color` | `NONE`, `RED`, `ORANGE`, `YELLOW`, `GREEN`, `CYAN`, `BLUE`, `VIOLET`, `MAGENTA`, `WHITE` |
+
+## `Motor(port, positive_direction=Direction.CLOCKWISE, gears=None, reset_angle=True)`
+
+| Método | Descripción |
+|---|---|
+| `angle()` | Ángulo en °. |
+| `speed()` | Velocidad en °/s (la ventana de promedio de Pybricks se ignora). |
+| `load()` | Esfuerzo actual, en % de la potencia (no mNm). |
+| `stalled()` | `True` si está bloqueado. |
+| `done()` | `True` cuando terminó la maniobra. |
+| `reset_angle(angle=0)` | Fija el ángulo actual. |
+| `stop()`, `brake()`, `hold()` | Soltar, frenar, sujetar. |
+| `dc(duty)` | Potencia directa, −100 a 100 %. |
+| `run(speed)` | Gira sin parar a °/s (no espera). |
+| `async run_angle(speed, rotation_angle, then=Stop.HOLD, wait=True)` | Gira ese ángulo. |
+| `async run_target(speed, target_angle, then=Stop.HOLD, wait=True)` | Va a un ángulo absoluto. |
+| `async run_time(speed, time, then=Stop.HOLD, wait=True)` | Gira durante `time` ms. |
+| `async run_until_stalled(speed, then=Stop.COAST, duty_limit=None)` | Gira hasta bloquearse; devuelve el ángulo. |
+| `track_target(target_angle)` | Sigue un ángulo de forma continua. |
+| `async calibrate()` | Mide la velocidad máxima a 100 % y deja `control.max_speed` en el 90 %. Con el robot levantado. Si el motor casi no gira (< 100 °/s) no cambia nada. Devuelve la velocidad medida. |
+
+`Motor.control` tiene:
+
+| Método | Parámetros | Por defecto |
+|---|---|---|
+| `limits(speed=, acceleration=, torque=)` | °/s, °/s², % de potencia | 1000, 2000, 100 |
+| `pid(kp=, ki=, kd=)` | ganancias | 0,012; 0,04; 0,0008 |
+| `target_tolerances(speed=, position=)` | °/s, ° | 50, 3 |
+| `stall_tolerances(speed=, time=)` | °/s, ms | 20, 200 |
+
+Sin argumentos, cada método devuelve los valores actuales.
+
+## `DriveBase(left_motor, right_motor, wheel_diameter, axle_track)`
+
+| Método | Descripción |
+|---|---|
+| `async straight(distance, then=Stop.HOLD, wait=True)` | Avanza `distance` mm. |
+| `async turn(angle, then=Stop.HOLD, wait=True, absolute=False)` | Gira `angle` ° (derecha positivo); `absolute=True` gira hasta ese rumbo. |
+| `async arc(radius, angle=None, distance=None, then=Stop.HOLD, wait=True)` | Curva. Radio positivo: a la derecha. Da `angle` **o** `distance`. |
+| `async curve(radius, angle, then=Stop.HOLD, wait=True)` | Igual que `arc(radius, angle=...)`. |
+| `async move_by(dx, dy, then=Stop.HOLD)` | Va a un punto (mm): gira y avanza. |
+| `drive(speed, turn_rate)` | Avanza sin parar a mm/s y °/s (no espera). |
+| `stop()`, `brake()`, `hold()` | Soltar, frenar, sujetar la base. |
+| `distance()`, `angle()` | Distancia (mm) y ángulo (°) desde el último `reset`. |
+| `state()` | `(distancia, velocidad, ángulo, velocidad de giro)`. |
+| `reset(distance=0, angle=0)` | Fija valores. **Detiene la base.** |
+| `settings(straight_speed=, straight_acceleration=, turn_rate=, turn_acceleration=)` | Velocidades y aceleraciones; sin argumentos devuelve los cuatro. |
+| `use_gyro(use_gyro)` | `True` usa el giroscopio. |
+| `done()`, `stalled()` | Maniobra terminada; ruedas bloqueadas. |
+
+## Sensores
+
+| Clase | Método | Descripción |
+|---|---|---|
+| `UltrasonicSensor(port=None)` | `distance()` | Distancia en mm. |
+| `LightSensor(side=Side.LEFT)` | `reflection()` | Luz reflejada: 0 (negro) a 100 (blanco). |
+| `StopWatch()` | `time()`, `pause()`, `resume()`, `reset()` | Cronómetro en ms. |
+
+## `XRPHub()`
+
+| Atributo | Métodos |
+|---|---|
+| `hub.imu` | `heading()` (° continuo, sube a la derecha), `reset_heading(angle=0)` |
+| `hub.buttons` | `pressed()` → conjunto con `Button.CENTER` si está pulsado |
+| `hub.light` | `on(color=Color.WHITE)`, `off()` |
+| `hub.speaker` | `async beep(frequency=500, duration=100)` |
+| `hub.battery` | `voltage()` en mV |
+| `hub.system` | `set_stop_button(button)`; `None` desactiva el botón de parada |
+
+## Funciones
+
+| Función | Descripción |
+|---|---|
+| `async wait(time)` | Espera `time` ms **sin bloquear** las demás tareas. |
+| `async multitask(*tareas, race=False)` | Ejecuta varias tareas a la vez; devuelve la lista de resultados. `race=True`: termina con la primera y cancela el resto. |
+| `run_task(tarea)` | Ejecuta el programa principal, detiene todo al final y cuando se pulse el botón. No se puede anidar. |
+| `stop_program()` | Termina el programa (`raise SystemExit`). |
+
+## Constantes del módulo
+
+| Nombre | Valor | Para qué |
+|---|---|---|
+| `LOOP_MS` | 10 | Periodo del control de los motores, en ms. |
+| `HEADING_SIGN` | −1 | Sentido del giroscopio ([Calibrar](#/calibrar)). |
+
+## Lo que no está
+
+- **Servos.** (Se usan con XRPLib.)
+- Sensor de color, Bluetooth, control remoto, matriz de luces, `Remote`, `Ble`.
+- `maybe_async`, `run_task()` sin argumentos, `Motor.model`.
+- Medir la corriente de los motores. `load()` es el porcentaje de potencia, no el par.

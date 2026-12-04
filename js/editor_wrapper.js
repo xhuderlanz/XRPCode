@@ -277,16 +277,19 @@ class EditorWrapper{
         if (!this.BLOCKLY_WORKSPACE) {
 
             this.BLOCKLY_WORKSPACE = Blockly.inject(this.BLOCKLY_DIV,{
-                toolbox: blocklyToolbox,
+                ...PYBRICKS_INJECT_OPTIONS,   // aspecto estilo Pybricks (js/pybricks_look.js)
+                toolbox: pybRecolorToolbox(blocklyToolbox),
                 move:{
                     scrollbars: {horizontal: true, vertical: true},
                     drag: true,
                     wheel: true},
-                zoom:{controls: true, wheel: false,
-                    startScale: 1, maxScale: 1, minScale: 0.1, scaleSpeed: 1.2,
+                zoom:{controls: false, wheel: false,
+                    startScale: 1, maxScale: 1.5, minScale: 0.1, scaleSpeed: 1.2,
                 pinch: false},
-                trashcan: true
+                trashcan: false   // su icono tampoco carga; para borrar: tecla Supr o arrastrar a la paleta
             });
+            pybAddZoomControls(this.BLOCKLY_WORKSPACE);
+            pybAddCodePanel(this.BLOCKLY_WORKSPACE);
 
             // Saving of editor state
             this.BLOCKLY_WORKSPACE.addChangeListener((e)=>{
