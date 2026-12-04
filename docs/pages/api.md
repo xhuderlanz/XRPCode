@@ -93,7 +93,8 @@ Sin argumentos, cada método devuelve los valores actuales.
 |---|---|
 | `async wait(time)` | Espera `time` ms **sin bloquear** las demás tareas. |
 | `async multitask(*tareas, race=False)` | Ejecuta varias tareas a la vez; devuelve la lista de resultados. `race=True`: termina con la primera y cancela el resto. |
-| `run_task(tarea)` | Ejecuta el programa principal, detiene todo al final y cuando se pulse el botón. No se puede anidar. |
+| `run_task(tarea)` | Ejecuta el programa principal **una vez**, detiene todo al final y cuando se pulse el botón. No se puede anidar. |
+| `run_with_button(main, led=True)` | Programa controlado con el botón del XRP: **empieza** al pulsarlo, se **detiene** al pulsarlo otra vez y se **ejecuta de nuevo** con otra pulsación. `main` es la función `async`, sin paréntesis. Ver [Hub](#/hub/empezar-detener-y-repetir-con-el-boton). |
 | `stop_program()` | Termina el programa (`raise SystemExit`). |
 
 ## Constantes del módulo
@@ -102,6 +103,7 @@ Sin argumentos, cada método devuelve los valores actuales.
 |---|---|---|
 | `LOOP_MS` | 10 | Periodo del control de los motores, en ms. |
 | `HEADING_SIGN` | −1 | Sentido del giroscopio ([Calibrar](#/calibrar)). |
+| `GYRO_SCALE` | 1,0 | Multiplica el rumbo del giroscopio para corregir su error de escala ([Calibrar](#/calibrar/el-cuadrado-no-cierra-no-vuelve-al-punto-de-partida)). |
 
 ## Lo que no está
 

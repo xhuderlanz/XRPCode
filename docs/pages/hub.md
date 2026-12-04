@@ -34,9 +34,26 @@ hub.system.set_stop_button(None)            # el botón no detiene el programa
 
 Con `none` el botón **deja de detener el programa**. Úsalo solo si tu programa necesita ese botón para otra cosa; recuerda que entonces solo podrás detenerlo con **Stop** en el editor.
 
-## Empezar con el botón
+## Empezar, detener y repetir con el botón
 
-El XRP tiene un solo botón de usuario, y se usa para **empezar** y para **detener**:
+El XRP tiene un solo botón de usuario. **Por defecto lo usan todos los programas de bloques**:
+
+1. Pulsas **RUN** en el editor (o enciendes el robot, si ya guardaste el programa) y el robot **espera**. El LED de la placa queda encendido.
+2. **Pulsa el botón** del robot: el programa empieza.
+3. **Púlsalo otra vez**: el programa se detiene y los motores quedan sueltos.
+4. **Púlsalo de nuevo**: el programa se ejecuta otra vez desde el principio. Lo mismo ocurre cuando el programa termina solo.
+
+```python
+run_with_button(main)
+```
+
+Cada ejecución empieza con la distancia y el ángulo de la base de tracción en 0 y el rumbo del giroscopio en 0. Los ángulos de los motores y las variables globales **no** se reinician. Si el programa da un error, se imprime en el Shell y el robot vuelve a esperar el botón. El bloque `stop program` termina todo.
+
+Para volver al modo de una sola ejecución (el programa corre al pulsar **RUN** y el botón solo lo detiene), agrega en `set up` el bloque `run program` ([Set up y program](#/setup/modo-de-ejecucion)).
+
+### Esperar el botón dentro del programa
+
+Si necesitas esperar una pulsación en medio del programa, usa este bloque:
 
 @block pyb_hub_wait_button
 
@@ -44,7 +61,7 @@ El XRP tiene un solo botón de usuario, y se usa para **empezar** y para **deten
 await hub.buttons.wait_for_press()
 ```
 
-Espera a que se **pulse y se suelte** el botón del robot, y entonces el programa sigue. Pon este bloque al principio de `program` y el robot esperará a que lo inicies con el botón, sin tocar el computador:
+Espera a que se **pulse y se suelte** el botón del robot, y entonces el programa sigue. Con el modo por defecto ya no hace falta para empezar, pero sirve para pausar en un punto. Con `run_task` (modo `once`), pon este bloque al principio de `program` para que el robot espere el botón:
 
 @example iniciar_con_boton.py
 

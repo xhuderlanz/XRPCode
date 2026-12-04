@@ -20,6 +20,47 @@ Un bloque de movimiento o de espera quedó dentro de **`set up`**, que va en el 
 
 El robot tiene una versión **antigua** de `pybricks_xrp.py`. Cada vez que cambia la librería hay que subirla de nuevo: **File ▸ Upload to XRP**, carpeta `/lib` ([Instalación](#/instalar)).
 
+## Pulso RUN y el robot no hace nada
+
+Es lo normal con el modo por defecto: el programa **espera el botón del XRP**. Pulsa el botón del robot (el LED de la placa está encendido mientras espera). Si prefieres que corra al pulsar RUN, agrega en `set up` el bloque `run program` y elige `once, when RUN is pressed` ([Set up y program](#/setup/modo-de-ejecucion)).
+
+## El botón del robot no hace nada
+
+1. **Mira el Shell tras pulsar RUN.** Con la librería al día, el programa imprime `[boton] Esperando el boton del XRP para empezar...`, luego `Programa iniciado` y `Programa detenido con el boton`.
+2. Si en cambio sale `NameError: name 'run_with_button' isn't defined` o un `AttributeError`, el robot tiene una versión **antigua** de `pybricks_xrp.py`: súbela de nuevo a `/lib` ([Instalación](#/instalar)).
+3. Si imprime que espera pero el botón no responde, comprueba que pulsas el botón **USER** de la placa (no **RESET** ni **BOOTSEL**), y prueba la lectura del botón. Detén el programa con **Stop** en el editor y escribe en el Shell:
+
+```python
+from XRPLib.board import Board
+import time
+b = Board.get_default_board()
+for i in range(50):
+    print(b.is_button_pressed())
+    time.sleep(0.2)
+```
+
+   Mientras corre, pulsa el botón: debe imprimir `True` mientras lo mantienes apretado.
+
+## Con el botón empieza y detiene, pero a la tercera pulsación no hace nada
+
+Mira el Shell después de detenerlo: debe imprimir `[boton] Esperando el boton del XRP para empezar...` y, al pulsar, `Programa iniciado (vez 2)`. Si aparece el segundo mensaje pero el robot no se mueve, busca arriba un texto `[control] error…` o un traceback y pégalo en un informe. Si no aparece ninguno de los dos, el programa se detuvo del todo: vuelve a pulsar RUN.
+
+## El robot tarda 1 o 2 segundos en empezar a moverse
+
+- **La primera vez que se usa el giroscopio**, XRPLib lo crea y lo **calibra** (cerca de 1 segundo, con el robot quieto). Pasa con `use gyro` o con los bloques `get heading` y `reset heading`. Es normal, solo ocurre una vez por encendido, y el robot debe estar quieto.
+- Antes de esta corrección, el modo con botón también activaba el giroscopio al empezar aunque no se usara; ahora no lo toca si el programa no lo usa. Sube la librería nueva si tu robot aún tarda al pulsar el botón sin usar el giroscopio.
+- Además, el botón espera a que lo **sueltes** (unas décimas de segundo) antes de empezar.
+
+## Hay una pausa entre un movimiento y el siguiente
+
+La librería espera a que el robot **llegue** al punto antes de seguir. Si los motores van más lentos que lo planeado, el plan termina y el robot sigue unos instantes alcanzándolo. Lo más común es que la **velocidad máxima de los motores** (1000 °/s por defecto) sea mayor que la real: mídela con `calibrate()` ([Calibrar el robot](#/calibrar)). Para encadenar movimientos sin detenerte, usa `then continue`. Puedes medir cuánto tarda un movimiento con un cronómetro:
+
+```python
+reloj = StopWatch()
+await drive_base.straight(300)
+print("straight 300:", reloj.time(), "ms")    # a 200 mm/s deberia ser cerca de 1770 ms
+```
+
 ## No se mueve nada
 
 - ¿Los bloques están **pegados a `program`**? Los bloques sueltos no se ejecutan ([Set up y program](#/setup)).
@@ -60,7 +101,7 @@ Dos ramas están moviendo el **mismo motor**. Reparte los motores: una rama, un 
 ## No se detiene al pulsar el botón
 
 - ¿Hiciste `hub.system.set_stop_button(None)`? Eso desactiva el botón.
-- ¿El programa **no usa** `run_task()`? Sin `run_task` no hay botón de parada.
+- ¿El programa **no usa** `run_task()` ni `run_with_button()`? Sin uno de los dos no hay botón de parada.
 - Usa **Stop** en el editor.
 
 ## En el editor

@@ -76,6 +76,7 @@ class Color:
 LOOP_MS = 10            # periodo del control de motores
 TIME_SCALE = 1          # solo para las pruebas en el ordenador (acelera el reloj)
 HEADING_SIGN = -1       # CALIBRAR: Pybricks cuenta el giro a la derecha como positivo
+GYRO_SCALE = 1.0        # CALIBRAR: corrige el error de escala del giroscopio (ver docs: Calibrar el robot)
 
 # ---------------------------------------------------------------------------
 # Acceso al hardware. En el XRP usa XRPLib; en las pruebas se reemplaza.
@@ -707,7 +708,7 @@ class DriveBase:
         return (dl - dr) / self.axle_track * 180.0 / math.pi
 
     def _gyro_h(self):
-        return HEADING_SIGN * _hw().imu_yaw()
+        return HEADING_SIGN * GYRO_SCALE * _hw().imu_yaw()
 
     def distance(self):
         return self._enc_d() - self._d_off
@@ -724,7 +725,10 @@ class DriveBase:
         self.stop()          # como Pybricks 3.6: reset detiene la base
         self._d_off = self._enc_d() - distance
         self._h_off = self._enc_h() - angle
-        self._gyro_off = self._gyro_h() - angle
+        # Solo toca el giroscopio si se esta usando: la primera vez, XRPLib lo crea y lo calibra
+        # (~1 s sin poder hacer nada mas), y no hay por que esperar eso si no se usa.
+        if self._gyro:
+            self._gyro_off = self._gyro_h() - angle
 
     def settings(self, straight_speed=None, straight_acceleration=None, turn_rate=None, turn_acceleration=None):
         vals = [straight_speed, straight_acceleration, turn_rate, turn_acceleration]
@@ -738,7 +742,8 @@ class DriveBase:
         # el angulo sigue siendo continuo al cambiar de modo
         current = self.angle()
         self._gyro = bool(use_gyro)
-        self._gyro_off = self._gyro_h() - current
+        if self._gyro:
+            self._gyro_off = self._gyro_h() - current    # aqui se crea y calibra el giroscopio (~1 s, robot quieto)
         self._h_off = self._enc_h() - current
         if self._active:
             self._h_ref = self._h_meas()
@@ -1005,15 +1010,22 @@ class LightSensor:
         return _hw().reflection(self.side)
 
 
+_IMUS = []
+
+
 class _IMU:
     def __init__(self):
         self._off = 0.0
+        self._used = False          # el giroscopio solo se crea (y calibra) cuando alguien lo usa
+        _IMUS.append(self)
 
     def heading(self):
-        return HEADING_SIGN * _hw().imu_yaw() - self._off
+        self._used = True
+        return HEADING_SIGN * GYRO_SCALE * _hw().imu_yaw() - self._off
 
     def reset_heading(self, angle=0):
-        self._off = HEADING_SIGN * _hw().imu_yaw() - angle
+        self._used = True
+        self._off = HEADING_SIGN * GYRO_SCALE * _hw().imu_yaw() - angle
 
 
 _BTN_HOLD = [0]     # > 0: el programa esta usando el boton (wait_for_press), no debe detenerlo
@@ -1028,19 +1040,23 @@ class _Buttons:
 
         Mientras espera, el boton no detiene el programa. Si el boton ya estaba pulsado,
         primero espera a que lo suelten."""
-        hw = _hw()
-        _BTN_HOLD[0] += 1
-        try:
-            while hw.button():
-                await _sleep_ms(10)
-            while not hw.button():
-                await _sleep_ms(10)
-            await _sleep_ms(30)               # antirrebote
-            while hw.button():
-                await _sleep_ms(10)
-            await _sleep_ms(30)
-        finally:
-            _BTN_HOLD[0] -= 1
+        await _wait_button_press()
+
+
+async def _wait_button_press():
+    hw = _hw()
+    _BTN_HOLD[0] += 1
+    try:
+        while hw.button():
+            await _sleep_ms(10)
+        while not hw.button():
+            await _sleep_ms(10)
+        await _sleep_ms(30)               # antirrebote
+        while hw.button():
+            await _sleep_ms(10)
+        await _sleep_ms(30)
+    finally:
+        _BTN_HOLD[0] -= 1
 
 
 class _Light:
@@ -1187,6 +1203,9 @@ def _stop_everything():
         pass
 
 
+_CTL_ERRORS = [0]
+
+
 async def _control_loop():
     last = _now()
     while True:
@@ -1196,16 +1215,24 @@ async def _control_loop():
         last = now
         if dt <= 0:
             continue
-        for db in _DRIVEBASES:
-            db._update(now, dt)
-        for m in _MOTORS:
-            if m._mode != "external":
-                m._update(now, dt)
-            else:
-                m._measure(now)
+        try:
+            for db in _DRIVEBASES:
+                db._update(now, dt)
+            for m in _MOTORS:
+                if m._mode != "external":
+                    m._update(now, dt)
+                else:
+                    m._measure(now)
+        except Exception as e:
+            # un error aqui no debe matar el control (los movimientos se quedarian esperando para siempre)
+            if _CTL_ERRORS[0] < 3:
+                print("[control] error en el control de motores:")
+                _print_error(e)
+            _CTL_ERRORS[0] += 1
+            _stop_everything()
 
 
-async def _stop_button_watch(main_task):
+async def _stop_button_watch(main_task, stopped_flag=None):
     hw = _hw()
     while hw.button():                 # esperar a que suelten el boton de inicio
         await _sleep_ms(20)
@@ -1215,6 +1242,8 @@ async def _stop_button_watch(main_task):
         now = hw.button()
         # detiene solo con una pulsacion NUEVA, y no mientras el programa espera el boton
         if now and not prev and not _BTN_HOLD[0] and _SYSTEM.stop_button is not None:
+            if stopped_flag is not None:
+                stopped_flag.append(1)
             main_task.cancel()
             return
         prev = now
@@ -1240,5 +1269,100 @@ def run_task(coro):
 
     try:
         return asyncio.run(_main())
+    finally:
+        _stop_everything()
+
+
+def _print_error(e):
+    try:
+        import sys
+        sys.print_exception(e)            # MicroPython
+    except AttributeError:
+        import traceback
+        traceback.print_exception(type(e), e, e.__traceback__)
+
+
+def _set_led(on):
+    try:
+        _hw().led(on)
+    except Exception:
+        pass
+
+
+def _reset_for_new_run():
+    for db in _DRIVEBASES:
+        db.reset(0, 0)
+    for imu in _IMUS:
+        if imu._used:                 # no crear ni calibrar un giroscopio que el programa no usa
+            imu.reset_heading(0)
+
+
+def run_with_button(main, led=True, verbose=True):
+    """Programa controlado con el boton del XRP (es lo que usan los bloques por defecto).
+
+        run_with_button(main)       # main es la funcion async, SIN parentesis
+
+    - Pulsa el boton para EMPEZAR el programa.
+    - Pulsalo otra vez para DETENERLO (los motores quedan sueltos).
+    - Pulsalo de nuevo para ejecutar el programa OTRA VEZ, desde el principio.
+    - Tambien vuelve a esperar el boton cuando el programa termina solo.
+    Mientras espera, el LED de la placa queda encendido. Cada vez que empieza, la distancia y el
+    angulo de las bases de traccion y el rumbo del giroscopio vuelven a 0; los angulos de los motores
+    y las variables globales no se reinician.
+    Un error en el programa se imprime y vuelve a esperar el boton. 'stop program' (SystemExit)
+    termina todo.
+    verbose=True imprime en el Shell que esta esperando, que empezo y que se detuvo."""
+
+    def say(text):
+        if verbose:
+            print("[boton] " + text)
+
+    async def _supervisor():
+        ctl = asyncio.create_task(_control_loop())
+        runs = 0
+        try:
+            while True:
+                _BTN_HOLD[0] = 0
+                if led:
+                    _set_led(True)            # LED encendido = listo, esperando el boton
+                say("Esperando el boton del XRP para empezar...")
+                await _wait_button_press()
+                if led:
+                    _set_led(False)
+                runs += 1
+                say("Programa iniciado (vez %d). Pulsa el boton para detenerlo." % runs)
+                stopped = []
+                btn = None
+                try:
+                    _reset_for_new_run()
+                    main_task = asyncio.create_task(main())
+                    btn = asyncio.create_task(_stop_button_watch(main_task, stopped))
+                    await main_task
+                    say("El programa termino.")
+                except asyncio.CancelledError:
+                    if not stopped:
+                        raise                 # cancelado desde fuera: terminar
+                    say("Programa detenido con el boton.")
+                except SystemExit:
+                    raise
+                except Exception as e:
+                    _print_error(e)
+                finally:
+                    if btn is not None:
+                        btn.cancel()
+                    _stop_everything()
+                hw = _hw()
+                while hw.button():            # que el boton de parada no cuente como pulsacion de inicio
+                    await _sleep_ms(10)
+                await _sleep_ms(30)
+        finally:
+            ctl.cancel()
+            _stop_everything()
+            if led:
+                _set_led(False)
+
+    _BTN_HOLD[0] = 0
+    try:
+        return asyncio.run(_supervisor())
     finally:
         _stop_everything()

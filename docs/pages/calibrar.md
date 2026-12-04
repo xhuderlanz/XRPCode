@@ -79,6 +79,57 @@ Para saber si el robot sirve (o para comparar con tus SPIKE gastados), mide siem
 
 Anota los números de cada prueba **con el mismo robot, la misma superficie y la misma batería**, y compáralos con los de tus SPIKE.
 
+## El cuadrado no cierra (no vuelve al punto de partida)
+
+Un cuadrado repetido varias veces acumula los errores. Estas pruebas separan la causa. Hazlas en orden, **con la misma superficie y batería**.
+
+> **Un cálculo para tener la medida**: si el giroscopio tiene un error de escala de **1 %**, cada giro de "90°" es de 90,9°, y un cuadrado de 25 cm repetido 4 veces (16 giros) termina a unos **4 cm** del punto de partida. Con 2 % son unos 9 cm. Es un cálculo geométrico, no una medida de tu robot.
+
+### 1. Baja la velocidad
+
+Una velocidad como 700 mm/s no es realista para el XRP: la librería la limita a lo que puedan dar los motores, y a esa velocidad las ruedas **patinan** y los frenados bruscos pierden precisión. Prueba con **200 a 300 mm/s** (`configure drive speed`) y las aceleraciones por defecto. Vuelve a medir el cuadrado antes de seguir.
+
+### 2. Prueba de giros
+
+El robot da **16 giros de 90° en el mismo sitio**: son 4 vueltas completas (1440°).
+
+@example prueba_giros.py
+
+Marca con cinta la dirección inicial. Al terminar, mide con un transportador cuántos grados **se pasó (+)** o **le faltaron (−)**, a lo que llamaremos `δ`.
+
+- **Con giroscopio** (`USAR_GYRO = True`): si `δ` no es casi cero, corrige la escala del giroscopio:
+
+```text
+GYRO_SCALE = (1440 + δ) ÷ 1440
+```
+
+  Ejemplo: se pasó 10° → `GYRO_SCALE = 1,007`. Se aplica al principio de tu programa (en Python):
+
+```python
+import pybricks_xrp
+pybricks_xrp.GYRO_SCALE = 1.007
+```
+
+  Repite la prueba hasta que `δ` sea pequeño.
+- **Sin giroscopio** (`USAR_GYRO = False`): el giro depende de la separación entre ruedas. Corrígela así:
+
+```text
+axle track nuevo = axle track actual × 1440 ÷ (1440 + δ)
+```
+
+### 3. Prueba de recta
+
+@example prueba_recta.py
+
+Mide con una regla la distancia real `d` y cuánto se desvió hacia un lado.
+
+- Si `d` no es 1000 mm: `diámetro nuevo = diámetro actual × d ÷ 1000`.
+- Si se desvía siempre hacia el mismo lado con giroscopio activado, avísalo en un informe: debería corregirlo.
+
+### 4. Vuelve a probar el cuadrado
+
+Con la velocidad más baja, la escala del giroscopio y las medidas corregidas, repite el cuadrado. Compara el error de cierre con el anterior.
+
 ## Prueba de ida y vuelta
 
 @example repetir_ida_y_vuelta.py

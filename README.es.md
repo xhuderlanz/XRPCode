@@ -67,7 +67,7 @@ Si no sale ningún error, está listo. `ImportError: no module named 'pybricks_x
 1. Crea un archivo Blockly y arma `set up` + `program`.
 2. **Enciende el robot:** baterías puestas y el interruptor de energía **encendido**. Solo con USB la placa funciona pero **los motores no**; el editor te avisa.
 3. Pon el robot en el suelo con espacio libre por delante.
-4. **File ▸ Save to XRP** (o **Cmd/Ctrl+S**) y pulsa **RUN**. Para detenerlo, pulsa el botón del robot o **STOP** en el editor.
+4. **File ▸ Save to XRP** (o **Cmd/Ctrl+S**) y pulsa **RUN**. El robot ahora **espera su botón de usuario** (el LED de la placa queda encendido). **Pulsa el botón para empezar** el programa, púlsalo otra vez para **detenerlo** y una vez más para **ejecutarlo de nuevo** desde el principio. **STOP** en el editor también lo detiene. Para que corra una sola vez al pulsar RUN, agrega en `set up` el bloque `run program` y elige *once, when RUN is pressed*.
 
 ### 5. Calibrar
 
@@ -82,6 +82,7 @@ Sigue la [guía de calibración](docs/pages/calibrar.md): sentido del giroscopio
 | "Update in Progress" no termina | Estás usando el XRPCode original abierto como `/index.html`. Este fork lo corrige; recarga con Cmd/Ctrl+Shift+R. |
 | `UnicodeError` al pulsar RUN | El programa lo guardó el editor original, que escribía los caracteres no ASCII (`°`) como bytes inválidos. Este fork lo corrige; recarga, **Save to XRP** otra vez y pulsa RUN. |
 | `ImportError: no module named 'pybricks_xrp'` | Sube la librería a `/lib` (paso 3). |
+| Pulsas RUN y no pasa nada | Es lo esperado: el programa espera el botón del robot (paso 4). |
 | El programa corre pero el robot no se mueve | Baterías e interruptor de energía (paso 4). |
 
 Más en la [página de solución de problemas](docs/pages/problemas.md).

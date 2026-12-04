@@ -436,6 +436,69 @@ async def t_held():
 t_held_end = pb.run_task(t_held())
 check("boton ya pulsado al empezar: espera una pulsacion nueva", t_held_end is not None and t_held_end >= 1.1, str(t_held_end))
 
+# run_with_button: el mismo boton empieza, detiene y vuelve a ejecutar
+hw = fresh(slip=1.0)
+left = pb.Motor(pb.Port.A)
+right = pb.Motor(pb.Port.B)
+db = pb.DriveBase(left, right, 60, 155)
+hw.button_script = [(0.5, 0.65), (2.5, 2.65), (4.5, 4.65), (6.5, 6.65)]   # empezar, detener, empezar, empezar
+runs = []
+runs_done = []
+
+
+async def main_btn():
+    runs.append((vtime(hw), db.distance()))
+    n = len(runs)
+    if n == 3:
+        raise SystemExit            # 'stop program': termina todo
+    await db.straight(3000 if n == 1 else 100)
+    runs_done.append(n)
+
+
+try:
+    pb.run_with_button(main_btn, verbose=False)
+except SystemExit:
+    pass
+check("run_with_button: se ejecuto 3 veces", len(runs) == 3, str([round(r[0], 2) for r in runs]))
+check("run_with_button: espera el boton para empezar", runs[0][0] >= 0.65, "%.2f s" % runs[0][0])
+check("run_with_button: la 2.a pulsacion detuvo la 1.a ejecucion", runs_done == [2], str(runs_done))
+check("run_with_button: vuelve a empezar solo con una pulsacion nueva", runs[1][0] >= 4.65 and runs[2][0] >= 6.65,
+      "%.2f s, %.2f s" % (runs[1][0], runs[2][0]))
+check("run_with_button: cada ejecucion empieza con distancia 0", all(abs(d) < 1 for _, d in runs), str([round(r[1], 1) for r in runs]))
+check("run_with_button: motores sueltos al final", hw.m[1].mode == "coast" and hw.m[2].mode == "coast")
+
+# un error en el programa se imprime y vuelve a esperar el boton
+hw = fresh(slip=1.0)
+hw.button_script = [(0.2, 0.3), (1.0, 1.1)]
+fallos = []
+
+
+async def main_error():
+    fallos.append(1)
+    if len(fallos) == 1:
+        raise ValueError("error de prueba")
+    raise SystemExit
+
+
+import contextlib as _cl, io as _io
+_buf = _io.StringIO()
+with _cl.redirect_stderr(_buf):
+    try:
+        pb.run_with_button(main_error, verbose=False)
+    except SystemExit:
+        pass
+check("run_with_button: un error se imprime y espera una nueva pulsacion", len(fallos) == 2 and "error de prueba" in _buf.getvalue(), str(len(fallos)))
+
+# GYRO_SCALE corrige la escala del giroscopio
+hw = fresh(slip=1.0)
+hw.heading_true = 30.0
+xhub = pb.XRPHub()
+base_h = xhub.imu.heading()
+pb.GYRO_SCALE = 1.1
+scaled_h = xhub.imu.heading()
+pb.GYRO_SCALE = 1.0
+check("GYRO_SCALE multiplica el rumbo del giroscopio", close(base_h, 30, 0.01) and close(scaled_h, 33, 0.01), "%.2f -> %.2f" % (base_h, scaled_h))
+
 # StopWatch
 hw = fresh()
 

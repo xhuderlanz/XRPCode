@@ -628,6 +628,27 @@
         return [v(b, "BUTTON", "Button.CENTER") + " in hub.buttons.pressed()", PY.ORDER_RELATIONAL];
     };
 
+    // Modo de ejecucion (va en set up). Por defecto, sin este bloque, el boton del XRP empieza,
+    // detiene y vuelve a ejecutar el programa (run_with_button).
+    Blockly.Blocks["pyb_setup_runmode"] = {
+        init: function () {
+            addHead(this, "button");
+            this.getInput("HEAD").appendField("run program")
+                .appendField(new Blockly.FieldDropdown([
+                    ["start / stop / repeat with the button", "button"],
+                    ["once, when RUN is pressed", "once"],
+                ]), "MODE");
+            this.setPreviousStatement(true, "pyb_setup");
+            this.setNextStatement(true, "pyb_setup");
+            this.setInputsInline(true);
+            this.setStyle("pyb_hub");
+            this.setTooltip("Con el boton (por defecto): pulsa el boton del XRP para empezar, otra vez para detener y otra vez para repetir. 'once': el programa corre una vez al pulsar RUN y el boton solo lo detiene.");
+        },
+    };
+    GEN["pyb_setup_runmode"] = function () {
+        return "";
+    };
+
     Blockly.Blocks["pyb_hub_wait_button"] = {
         init: function () {
             addHead(this, "button");
@@ -933,6 +954,7 @@
         try {
             PY.init(ws);
             const top = ws.getTopBlocks(true);
+            let runMode = "button";
             let setup = "hub = XRPHub()\n";
             let tasks = "";
             let main = "";
@@ -941,6 +963,7 @@
                     // solo bloques de dispositivos: cualquier otro (por ejemplo un "await") romperia el programa
                     let dev = b.getInputTargetBlock("DEVICES");
                     while (dev) {
+                        if (dev.type === "pyb_setup_runmode") runMode = dev.getFieldValue("MODE");
                         if (/^pyb_setup_/.test(dev.type)) setup += GEN[dev.type](dev);
                         dev = dev.getNextBlock();
                     }
@@ -955,7 +978,7 @@
                 }
             }
             let code = "from pybricks_xrp import *\n\n# set up\n" + setup.replace(/\n+$/, "\n") + "\n\n" + tasks + main;
-            if (main) code += "run_task(main())\n";
+            if (main) code += runMode === "once" ? "run_task(main())\n" : "run_with_button(main)\n";
             code = PY.finish(code);
             code = code.replace(/^\s+\n/, "").replace(/\n\s+$/, "\n");
             return code;
@@ -1012,6 +1035,7 @@
                     blk("pyb_setup_distance"),
                     blk("pyb_setup_light"),
                     blk("pyb_setup_watch"),
+                    blk("pyb_setup_runmode"),
                 ],
             },
             {

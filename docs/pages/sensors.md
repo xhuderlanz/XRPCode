@@ -47,7 +47,7 @@ El rumbo es **continuo**: pasar de 359° a 360° no vuelve a 0. Es independiente
 Button.CENTER in hub.buttons.pressed()
 ```
 
-Es `true` mientras el botón del XRP está pulsado. Recuerda que **ese mismo botón detiene el programa** ([El robot XRP](#/hardware)). Para esperar una pulsación y empezar, usa mejor el bloque `wait for button press` ([Hub](#/hub/empezar-con-el-boton)), que no detiene el programa.
+Es `true` mientras el botón del XRP está pulsado. Recuerda que **ese mismo botón detiene el programa** ([El robot XRP](#/hardware)). Para esperar una pulsación, usa mejor el bloque `wait for button press` ([Hub](#/hub/esperar-el-boton-dentro-del-programa)), que no detiene el programa.
 
 ## Cronómetro
 

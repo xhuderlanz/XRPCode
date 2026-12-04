@@ -69,7 +69,7 @@ No error means it is ready. `ImportError: no module named 'pybricks_xrp'` means 
 1. Create a Blockly file and build `set up` + `program`.
 2. **Power on the robot:** batteries in and the power switch **on**. With only USB the board works but **the motors do not**; the editor warns you.
 3. Put the robot on the floor with free space in front of it.
-4. **File ▸ Save to XRP** (or **Cmd/Ctrl+S**), then press **RUN**. Press the robot's button, or **STOP** in the editor, to stop it.
+4. **File ▸ Save to XRP** (or **Cmd/Ctrl+S**), then press **RUN**. The robot now **waits for its user button** (the board LED stays on). **Press the button to start** the program, press it again to **stop** it, and press it once more to **run it again** from the beginning. **STOP** in the editor also stops it. To run once when you press RUN instead, add the `run program` block to `set up` and choose *once, when RUN is pressed*.
 
 ### 5. Calibrate
 
@@ -84,6 +84,7 @@ Follow the [calibration guide](docs/pages/calibrar.md) (in Spanish): gyro direct
 | "Update in Progress" never finishes | You are using the original XRPCode opened as `/index.html`. This fork fixes it; reload with Cmd/Ctrl+Shift+R. |
 | `UnicodeError` when pressing RUN | The program was saved by the original editor, which wrote non-ASCII characters (`°`) as invalid bytes. This fork fixes it; reload, **Save to XRP** again, then RUN. |
 | `ImportError: no module named 'pybricks_xrp'` | Upload the library to `/lib` (step 3). |
+| You press RUN and nothing happens | Expected: the program waits for the robot's button (step 4). |
 | The program runs but the robot does not move | Batteries and power switch (step 4). |
 
 More in the [troubleshooting page](docs/pages/problemas.md) (Spanish).

@@ -101,6 +101,16 @@ hw, g, out, log = run_example("iniciar_con_boton.py", setup=lambda h: setattr(h,
 check("iniciar_con_boton: avanza 300 y gira 90 despues de pulsar", close(g["drive_base"].distance(), 300, 6) and close(g["drive_base"].angle(), 90, 3),
       "%.1f mm, %.1f" % (g["drive_base"].distance(), g["drive_base"].angle()))
 
+# prueba_giros (con el patinaje simulado, el gyro corrige: 16 giros = 1440 grados reales)
+hw, g, out, log = run_example("prueba_giros.py", slip=0.9)
+check("prueba_giros: con gyro 16 giros de 90 = 1440 grados reales aunque patine", close(hw.heading_true, 1440, 8), "%.1f" % hw.heading_true)
+check("prueba_giros: imprime el resultado", "giro segun la base" in out, out.strip())
+
+# prueba_recta
+hw, g, out, log = run_example("prueba_recta.py")
+check("prueba_recta: avanza 1000 mm", close(hw.x, 1000, 10), "%.1f" % hw.x)
+check("prueba_recta: imprime la distancia", "la base dice" in out, out.strip())
+
 # probar_giroscopio
 hw, g, out, log = run_example("probar_giroscopio.py")
 check("probar_giroscopio: imprime 50 lecturas", out.count("rumbo:") == 50, "%d" % out.count("rumbo:"))
