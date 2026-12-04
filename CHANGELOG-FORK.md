@@ -19,6 +19,9 @@ First version. **Experimental: tested in simulation only.**
 - `js/editor_wrapper.js`: uses the Pybricks renderer and theme; custom zoom buttons and Python panel; no trash can (its image did not load).
 - The Pybricks block palette replaces the original XRP palette.
 
+### Fixed
+- `js/main.js`: the XRPLib update downloaded its files from `/index.html/lib/...` (404) when the editor was opened as `/index.html`, so the "Update in Progress" dialog never finished. The base URL now keeps only the page's folder.
+
 ### Known / pending
 - No servo support in `pybricks_xrp`.
 - Control values (maximum speed, gains, gyro direction) not calibrated on a real robot.

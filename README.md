@@ -73,6 +73,7 @@ As required by section 5(a) of the GPL v3, these are the changes made to XRPCode
 - **Modified files:**
   - `index.html`: loads `js/pybricks_look.js` and `js/pybricks_blocks.js`.
   - `js/editor_wrapper.js`: uses the Pybricks renderer and theme, replaces Blockly's zoom buttons (their image sprite did not load) and the trash can, and adds the Python panel.
+  - `js/main.js`: fixes the base URL used to download the XRPLib files, so the library update works when the editor is opened as `/index.html`.
 - **New files:** `js/pybricks_look.js`, `js/pybricks_blocks.js`, `pybricks_xrp/` and `docs/`.
 - The **Pybricks palette replaces** the original XRP block palette in the editor. Programs made with the original blocks still generate their Python.
 

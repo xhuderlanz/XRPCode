@@ -1289,9 +1289,12 @@ async function dialogMessage(message){
     await hidden;
 }
 
-let BASE = window.location.pathname.replace(/\/$/,'');
-if(BASE != ""){
-    BASE += '/'
+// Fork fix: keep only the folder of the page. With the original code, opening the editor as
+// "/index.html" made BASE "/index.html/", and the XRPLib files were requested from
+// "/index.html/lib/..." (404), so the library update never finished.
+let BASE = window.location.pathname.replace(/[^\/]*$/,'');
+if(BASE == "/"){
+    BASE = "";
 }
 
 async function downloadFile(filePath) {
