@@ -8,6 +8,10 @@ La librería no está en el robot. Súbela a `/lib`: [Instalación](#/instalar).
 
 El firmware de MicroPython del XRP es antiguo. Actualízalo desde el editor.
 
+## `UnicodeError` al pulsar RUN
+
+El editor subía los archivos con un byte por carácter, y los bloques guardan símbolos como `°` y `²` al final del programa. Este fork ya lo corrige (`js/repl.js` sube en UTF-8). Si aun así lo ves, recarga la página con Cmd+Shift+R para cargar la versión corregida y vuelve a pulsar RUN.
+
 ## No se mueve nada
 
 - ¿Los bloques están **pegados a `program`**? Los bloques sueltos no se ejecutan ([Set up y program](#/setup)).

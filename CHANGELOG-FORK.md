@@ -22,6 +22,8 @@ First version. **Experimental: tested in simulation only.**
 ### Fixed
 - `js/main.js`: the XRPLib update downloaded its files from `/index.html/lib/...` (404) when the editor was opened as `/index.html`, so the "Update in Progress" dialog never finished. The base URL now keeps only the page's folder.
 
+- `js/repl.js`: text files are now uploaded to the robot as UTF-8. The original wrote one byte per character, so the block data appended to a program (it contains `°` and `²` from the block units) made MicroPython raise `UnicodeError` when running it.
+
 ### Known / pending
 - No servo support in `pybricks_xrp`.
 - Control values (maximum speed, gains, gyro direction) not calibrated on a real robot.

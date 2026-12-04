@@ -1054,10 +1054,11 @@ class ReplJS{
         // Convert strings to binary
         var bytes = undefined;
         if(typeof fileContents == "string"){
-            bytes = new Uint8Array(fileContents.length);
-            for(var i = 0; i < fileContents.length; i++) {
-                bytes[i] = fileContents.charCodeAt(i);
-            }
+            // Fork fix: encode as UTF-8. The original code wrote one byte per character
+            // (charCodeAt), so any non-ASCII character (for example the degree sign in the block
+            // data saved at the end of a program) became an invalid UTF-8 byte and MicroPython
+            // raised UnicodeError when running the file. For ASCII text the result is identical.
+            bytes = new TextEncoder().encode(fileContents);
         }else{
             bytes = fileContents;
         }
