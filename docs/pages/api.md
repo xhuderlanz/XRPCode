@@ -19,7 +19,7 @@ Las funciones marcadas con `async` se usan con `await`. Los argumentos con `=` s
 | `Side` | `LEFT`, `RIGHT`, `MIDDLE` |
 | `Color` | `NONE`, `RED`, `ORANGE`, `YELLOW`, `GREEN`, `CYAN`, `BLUE`, `VIOLET`, `MAGENTA`, `WHITE` |
 
-## `Motor(port, positive_direction=Direction.CLOCKWISE, gears=None, reset_angle=True)`
+## `Motor(port, positive_direction=Direction.CLOCKWISE, gears=None, reset_angle=True, counts_per_rev=None, reverse_encoder=False)`
 
 | Método | Descripción |
 |---|---|
@@ -37,6 +37,7 @@ Las funciones marcadas con `async` se usan con `await`. Los argumentos con `=` s
 | `async run_time(speed, time, then=Stop.HOLD, wait=True)` | Gira durante `time` ms. |
 | `async run_until_stalled(speed, then=Stop.COAST, duty_limit=None)` | Gira hasta bloquearse; devuelve el ángulo. |
 | `track_target(target_angle)` | Sigue un ángulo de forma continua. |
+| `set_encoder(counts_per_rev=None, reverse=False)` | Configura el encoder de un motor que no es del XRP (cuentas por vuelta y sentido del conteo). El ángulo vuelve a 0. |
 | `async calibrate()` | Mide la velocidad máxima a 100 % y deja `control.max_speed` en el 90 %. Con el robot levantado. Si el motor casi no gira (< 100 °/s) no cambia nada. Devuelve la velocidad medida. |
 
 `Motor.control` tiene:
@@ -44,7 +45,7 @@ Las funciones marcadas con `async` se usan con `await`. Los argumentos con `=` s
 | Método | Parámetros | Por defecto |
 |---|---|---|
 | `limits(speed=, acceleration=, torque=)` | °/s, °/s², % de potencia | 1000, 2000, 100 |
-| `pid(kp=, ki=, kd=)` | ganancias | 0,012; 0,04; 0,0008 |
+| `pid(kp=, ki=, kd=)` | ganancias | 0,012; 0,04; 0,0016 |
 | `target_tolerances(speed=, position=)` | °/s, ° | 50, 3 |
 | `stall_tolerances(speed=, time=)` | °/s, ms | 20, 200 |
 
@@ -102,6 +103,7 @@ Sin argumentos, cada método devuelve los valores actuales.
 | Nombre | Valor | Para qué |
 |---|---|---|
 | `LOOP_MS` | 10 | Periodo del control de los motores, en ms. |
+| `XRP_COUNTS_PER_REV` | 585 | Cuentas por vuelta que XRPLib supone para el motor del XRP. Con `Motor(counts_per_rev=...)` se corrige para otros motores ([El robot XRP](#/hardware/otros-motores-por-ejemplo-tt-con-encoder)). |
 | `HEADING_SIGN` | −1 | Sentido del giroscopio ([Calibrar](#/calibrar)). |
 | `GYRO_SCALE` | 1,0 | Multiplica el rumbo del giroscopio para corregir su error de escala ([Calibrar](#/calibrar/el-cuadrado-no-cierra-no-vuelve-al-punto-de-partida)). |
 

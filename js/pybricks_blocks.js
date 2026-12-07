@@ -326,6 +326,26 @@
         return "StopWatch()";
     });
 
+    // Encoder de un motor que no es el del XRP (va en set up, DESPUES de crear el motor)
+    Blockly.Blocks["pyb_setup_encoder"] = {
+        init: function () {
+            addHead(this, "motor");
+            deviceInput(this, "motor");
+            this.appendDummyInput().appendField("encoder");
+            numInput(this, "CPR", 585, "counts/turn");
+            this.appendDummyInput().appendField(new Blockly.FieldDropdown(
+                [["counts up", "False"], ["counts down (reversed)", "True"]]), "REV");
+            this.setPreviousStatement(true, "pyb_setup");
+            this.setNextStatement(true, "pyb_setup");
+            this.setInputsInline(true);
+            this.setStyle("pyb_action");
+            this.setTooltip("Para motores con otro encoder (por ejemplo TT de Yahboom: 2340 cuentas por vuelta). 'counts down (reversed)': el encoder cuenta hacia abajo con potencia positiva. Ponlo despues del bloque del motor.");
+        },
+    };
+    GEN["pyb_setup_encoder"] = function (b) {
+        return dev(b) + ".set_encoder(" + v(b, "CPR", "585") + ", " + b.getFieldValue("REV") + ")\n";
+    };
+
     // -----------------------------------------------------------------------
     // Motores
     // -----------------------------------------------------------------------
@@ -1031,6 +1051,7 @@
                     }),
                     blk("pyb_program"),
                     blk("pyb_setup_motor"),
+                    blk("pyb_setup_encoder"),
                     blk("pyb_setup_drivebase"),
                     blk("pyb_setup_distance"),
                     blk("pyb_setup_light"),

@@ -55,7 +55,7 @@ Las ganancias que trae son un punto de partida:
 |---|---|---|
 | `kp` | 0,012 | Corrige el error de posición |
 | `ki` | 0,04 | Corrige el error que queda parado (por la fricción) |
-| `kd` | 0,0008 | Frena para no pasarse |
+| `kd` | 0,0016 | Frena para no pasarse |
 
 Pasos para un motor de mecanismo:
 

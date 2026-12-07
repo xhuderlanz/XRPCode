@@ -37,6 +37,8 @@ Luego:
 
 1. **Cierra todas las demás pestañas de XRPCode**, incluida la oficial `xrpcode.wpi.edu`. El puerto serie solo lo puede abrir una página a la vez; si otra pestaña lo tiene, sale *Connection FAILED*.
 2. Pulsa **CONNECT XRP ▸ CONNECT VIA USB** y elige el robot en la ventana del navegador.
+
+   Solo hace falta la primera vez. Después, el editor **se conecta solo** cuando enchufas el cable o cuando abres la página con el robot ya enchufado. El navegador recuerda el permiso por dirección: si un día abres el editor con otra (por ejemplo `localhost` en vez de `127.0.0.1`), tendrás que elegir el robot otra vez. Se conecta solo la pestaña que tienes a la vista; aun así, deja **una sola pestaña** del editor abierta.
 3. Si el editor avisa de que **los archivos de XRPLib están desactualizados**, pulsa **OK** y espera a que la barra llegue a 100 % (un minuto, más o menos). No desconectes el cable.
 
 ## 3. Subir la librería al robot

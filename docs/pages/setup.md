@@ -26,6 +26,23 @@ arm = Motor(Port.C, Direction.CLOCKWISE)
 | `on` | Puerto `A`, `B`, `C` o `D` (ver [El robot XRP](#/hardware)) |
 | `with forward` | El sentido de giro que cuenta como **positivo**. Si el motor está montado al revés, usa `counterclockwise` |
 
+### Encoder de otro motor
+
+@block pyb_setup_encoder
+
+```python
+right_motor.set_encoder(2340, True)    # 2340 cuentas por vuelta, encoder invertido
+```
+
+Solo para motores que **no son los del XRP** (por ejemplo, un TT de Yahboom). Va en `set up`, **después** del bloque del motor al que se refiere. Los motores del XRP no lo necesitan (585 cuentas por vuelta).
+
+| Opción | Significado |
+|---|---|
+| `counts/turn` | Cuentas del encoder por vuelta del eje de salida (se mide con `probar_encoder.py`; Yahboom: 2340) |
+| `counts up` / `counts down (reversed)` | Elige `counts down` si, con potencia positiva, las cuentas **bajan** (el programa de prueba dice `REVERSA`) |
+
+Si después de esto el robot avanza **hacia atrás**, cambia `with forward` del motor a `counterclockwise`. Más en [El robot XRP](#/hardware/otros-motores-por-ejemplo-tt-con-encoder).
+
 ### Base de tracción
 
 @block pyb_setup_drivebase

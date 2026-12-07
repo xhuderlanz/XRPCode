@@ -115,7 +115,7 @@ arm.control.limits(speed=800, acceleration=2000, torque=60)
 
 ```python
 arm = Motor(Port.C, Direction.CLOCKWISE, gears=[12, 36])   # engranajes: 12 dientes mueven uno de 36
-arm.control.pid(kp=0.012, ki=0.04, kd=0.0008)              # ganancias del control
+arm.control.pid(kp=0.012, ki=0.04, kd=0.0016)              # ganancias del control
 arm.control.target_tolerances(speed=50, position=3)        # cuándo se considera "llegó"
 arm.control.stall_tolerances(speed=20, time=200)           # cuándo se considera "atascado"
 await arm.calibrate()                                       # mide la velocidad máxima (levanta el robot)

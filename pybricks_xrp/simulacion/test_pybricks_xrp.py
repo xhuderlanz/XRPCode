@@ -63,6 +63,8 @@ class SimHW:
         self.x = 0.0
         self.y = 0.0
         self.button_pressed = False
+        self.enc_factor = {}      # puerto -> factor de cuentas por vuelta respecto a 585
+        self.enc_sign = {}        # puerto -> -1 si el encoder cuenta al reves
         self.button_script = None    # lista de (desde_s, hasta_s) en tiempo simulado: boton pulsado
         self.tones = []
         self.effort_log = []
@@ -70,6 +72,10 @@ class SimHW:
     def now_ms(self):
         self._advance()
         return int(self.last * 1000)
+
+    def now_us(self):
+        self._advance()
+        return int(self.last * 1000000)
 
     def _advance(self):
         t = (time.monotonic() - self.t0) * SCALE
@@ -95,8 +101,8 @@ class SimHW:
 
     def motor_angle(self, port):
         self._advance()
-        a = self.m[port].angle
-        return math.floor(a / 360.0 * RES) / RES * 360.0
+        a = self.m[port].angle * self.enc_factor.get(port, 1.0)     # motor con mas cuentas por vuelta
+        return math.floor(a / 360.0 * RES) / RES * 360.0 * self.enc_sign.get(port, 1)   # encoder invertido
 
     def motor_effort(self, port, e):
         self._advance()
@@ -498,6 +504,71 @@ pb.GYRO_SCALE = 1.1
 scaled_h = xhub.imu.heading()
 pb.GYRO_SCALE = 1.0
 check("GYRO_SCALE multiplica el rumbo del giroscopio", close(base_h, 30, 0.01) and close(scaled_h, 33, 0.01), "%.2f -> %.2f" % (base_h, scaled_h))
+
+# otro motor: mas cuentas por vuelta (por ejemplo 2340 en vez de 585)
+hw = fresh(slip=1.0)
+hw.enc_factor = {4: 4.0}
+tt = pb.Motor(pb.Port.D, counts_per_rev=2340)
+
+
+async def t_cpr():
+    await tt.run_angle(300, 360)
+    return tt.angle()
+
+
+a = pb.run_task(t_cpr())
+check("counts_per_rev: 360 grados reales con un encoder de 2340 cuentas", close(hw.m[4].angle, 360, 4), "real %.1f, base dice %.1f" % (hw.m[4].angle, a))
+
+# encoder invertido
+hw = fresh(slip=1.0)
+hw.enc_sign = {4: -1}
+tt2 = pb.Motor(pb.Port.D, reverse_encoder=True)
+
+
+async def t_rev():
+    await tt2.run_angle(300, 360)
+    return tt2.angle()
+
+
+a = pb.run_task(t_rev())
+check("reverse_encoder: con el encoder invertido el motor llega a 360", close(hw.m[4].angle, 360, 4) and close(a, 360, 4), "real %.1f, motor dice %.1f" % (hw.m[4].angle, a))
+
+# set_encoder despues de crear el motor, con el DriveBase ya hecho (como en el bloque de set up)
+hw = fresh(slip=1.0)
+hw.enc_factor = {2: 4.0}
+hw.enc_sign = {2: -1}
+l_m = pb.Motor(pb.Port.A)
+r_m = pb.Motor(pb.Port.B)
+base_tt = pb.DriveBase(l_m, r_m, 60, 155)
+hw.enc_factor[1] = 1.0
+r_m.set_encoder(2340, True)
+
+
+async def t_set_enc():
+    await base_tt.straight(300)
+    return base_tt.distance()
+
+
+d = pb.run_task(t_set_enc())
+check("set_encoder: la base con un motor de 2340 cuentas e invertido avanza 300 mm", close(d, 300, 6) and close(hw.x, 300, 8), "%.1f, real %.1f" % (d, hw.x))
+
+# compensacion de voltaje: solo limita cuando la bateria pasa de MOTOR_VOLTAGE
+check("voltaje: 6 V, 5.2 V y 0 V no se tocan; 6.4 V baja a ~94 %",
+      close(pb._voltage_scale(5.2), 1.0, 1e-9) and close(pb._voltage_scale(0.0), 1.0, 1e-9) and close(pb._voltage_scale(6.0), 1.0, 1e-9)
+      and close(pb._voltage_scale(6.4), 0.9375, 1e-3))
+check("voltaje: 2 baterias 18650 (8.4 V) limitan el esfuerzo a ~71 %", close(pb._voltage_scale(8.4), 0.714, 0.002), "%.3f" % pb._voltage_scale(8.4))
+pb.MOTOR_VOLTAGE = None
+check("voltaje: MOTOR_VOLTAGE = None lo apaga", pb._voltage_scale(8.4) == 1.0)
+pb.MOTOR_VOLTAGE = 6.0
+
+# la parte integral no se dispara (robot sujeto durante mucho tiempo)
+hw = fresh(slip=1.0)
+mi = pb.Motor(pb.Port.D)
+mi._x_ref = 1000.0                       # el objetivo esta lejos y el motor no puede llegar
+for _ in range(2000):                    # 20 s sujeto
+    u_hold = mi._pid(0.0, 0.01, True)
+i_part = mi.control.ki * mi._integral
+check("integral acotada: aporta como mucho %.2f de esfuerzo tras 20 s sujeto" % pb.INTEGRAL_MAX, i_part <= pb.INTEGRAL_MAX + 1e-6, "%.3f" % i_part)
 
 # StopWatch
 hw = fresh()

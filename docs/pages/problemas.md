@@ -61,6 +61,56 @@ await drive_base.straight(300)
 print("straight 300:", reloj.time(), "ms")    # a 200 mm/s deberia ser cerca de 1770 ms
 ```
 
+## Con baterías 18650 hay pausas en los giros y se enciende la luz LOW VOLT
+
+La luz `LOW VOLT` se conecta al regulador de 5 V de la placa y se enciende cuando el voltaje de entrada cae por debajo del que la placa necesita ([Baterías](#/hardware/baterias)). Si se enciende de vez en cuando, **el voltaje se hunde cuando los motores piden corriente**, justo al arrancar un giro, y la placa o el controlador de motores se quedan un instante sin energía: de ahí la pausa.
+
+- **Mira el voltaje en reposo.** Dos celdas de Li-ion llenas dan **8,2 a 8,4 V**. **6,8 V** son unos 3,4 V por celda, es decir, **casi descargadas**: cárgalas.
+- **Celdas de poca corriente o con protección que corta:** las celdas con circuito de protección pueden cortar un instante con picos de corriente. Prueba con celdas de **alta descarga** (10 A o más), cables gruesos y buenos contactos en el portapilas.
+- **Prueba de separación:** repite el giro con **4 pilas AA nuevas**. Si la pausa desaparece, es la alimentación. Si sigue, es el control.
+- **Reduce los picos:** baja `turn acceleration` (por ejemplo a 400 °/s²) y `turn speed` (por ejemplo a 100 °/s).
+- **Mide con el programa `prueba_giros.py`** con `USAR_GYRO = False`: si sin giroscopio la pausa sigue, no es el giroscopio.
+
+## El robot avanza o gira a trompicones (en ráfagas)
+
+No tiene una sola causa. Las más probables, y cómo separarlas:
+
+1. **Voltaje que se hunde.** Si la luz `LOW VOLT` parpadea, ver arriba. Con las baterías llenas (8,2 a 8,4 V en dos celdas de litio, 6 V en 4 pilas AA) ese problema desaparece.
+2. **Velocidad demasiado baja para el motor.** Los motores TT con caja de engranajes de plástico avanzan a golpes con **poca potencia** (roce estático y dientes). Prueba subiendo `drive speed` a 400–500 mm/s: si va más fluido, era eso.
+3. **Velocidad máxima sin calibrar.** Con la rueda libre, ejecuta `calibrar_velocidad.py` y pon los valores con `configure maximum speed` en cada motor ([Calibrar el robot](#/calibrar)).
+4. **Tiempo del control o ruido del encoder.** Para saberlo hay que medir: ejecuta el programa de diagnóstico, que registra cada vuelta del control.
+
+@example diagnostico_control.py
+
+El robot en el suelo con 60 cm de espacio libre. Al terminar imprime en el Shell el tiempo entre vueltas del control, la velocidad y el esfuerzo de la rueda izquierda en crucero, cuántas muestras tienen el esfuerzo casi en cero (las pausas entre ráfagas) y 30 muestras seguidas. Copia ese texto: dice si el problema está en el tiempo del control (vueltas largas), en el encoder (velocidad que salta) o en el motor (esfuerzo en cero y velocidad que oscila).
+
+> **Nota sobre la primera versión de la comparación.** La velocidad se calculaba entre dos vueltas seguidas del control (14 ms) y se incluían las rampas de aceleración y frenado. Las dos cosas inflaban la "variación" a un 10 % en todas las configuraciones, así que no podía distinguirlas. La versión actual mide sobre ventanas de ~100 ms y solo en el crucero (el 40 % central del movimiento), y además imprime el **pico** de velocidad sobre la media. Si hiciste la comparación antes, repítela.
+
+### Qué mostró el diagnóstico en un robot con motores TT de Yahboom
+
+En una medición real (dos TT de Yahboom, 300 mm/s, 7,8 V):
+
+- El tiempo entre vueltas del control era estable (14 ms, ninguna vuelta de más de 20 ms): **no es un problema de tiempo**.
+- La velocidad de la rueda variaba un 13 % y el esfuerzo oscilaba entre −0,06 y 0,29 unas 4 veces por segundo. El esfuerzo **cambiaba de signo**: el control frenaba y aceleraba a golpes.
+- La feedforward (esfuerzo previsto para la velocidad pedida) era de 0,55 mientras el esfuerzo real necesario rondaba 0,15. Con la velocidad máxima por defecto (1000 °/s) el control parte de un valor muy alto y la corrección lo contrarresta constantemente.
+
+Las causas que quedan son una ganancia demasiado alta para estos motores, el juego de los engranajes de plástico (cuando el esfuerzo se invierte, el motor recorre el juego y luego "golpea") y el PWM de 50 Hz que XRPLib usa por defecto en los motores. Para compararlas en el robot:
+
+@example probar_ganancias.py
+
+El robot avanza 500 mm y retrocede 500 mm, alternando, con 4 configuraciones: la actual, una con ganancia menor y la integral activa en marcha, el PWM a 1 kHz y ambas a la vez. Imprime una línea por configuración con la **variación de velocidad** (cuanto menor, más fluido) y los **cambios de signo del esfuerzo** (cada uno es un frenazo). Con el resultado se elige la configuración y se ajusta con:
+
+```python
+motor.control.pid(kp=0.006, ki=0.04, kd=0.0004)
+import pybricks_xrp
+pybricks_xrp.INTEGRATE_MOVING = True    # la integral también actúa en marcha
+pybricks_xrp.set_pwm_frequency(1000)    # PWM de 1 kHz en lugar de 50 Hz
+```
+
+## Las ruedas giran rápido cuando levanto el robot
+
+Es **normal con `then hold`**: al terminar un movimiento, el robot intenta **mantener su posición y su rumbo**. Si lo levantas o lo giras con la mano, las ruedas giran para corregirlo, y en el aire nunca lo logran, así que siguen girando. Pybricks se comporta igual. Para evitarlo: termina el movimiento con `then coast` (las ruedas quedan sueltas), o **detén el programa con el botón del robot antes de levantarlo**. La parte integral del control está limitada para que, si el robot estuvo sujeto mucho tiempo, no arranque a fondo al soltarlo.
+
 ## No se mueve nada
 
 - ¿Los bloques están **pegados a `program`**? Los bloques sueltos no se ejecutan ([Set up y program](#/setup)).
@@ -78,13 +128,46 @@ print("straight 300:", reloj.time(), "ms")    # a 200 mm/s deberia ser cerca de 
 
 Las ganancias del control son demasiado altas para tu motor. Baja `kp` a la mitad ([Calibrar el robot](#/calibrar)).
 
+## Gira a pasos: baja la velocidad a mitad del giro y sigue
+
+Medido en un XRP con motores TT de Yahboom, registrando cada vuelta del control por Bluetooth (`diagnostico_ciclo.py`):
+
+- **El control iba lento.** Cada vuelta tardaba unos 19 ms en vez de 10: el cálculo ocupa 8–10 ms en el XRP y después se esperaban 10 ms completos.
+- **El robot se adelantaba.** Al arrancar tarda en vencer la fricción, luego sale rápido y se pone unos 5° por delante de lo pedido. El control quita la fuerza, la velocidad cae de ~205 a ~140 °/s, y vuelve a empujar cuando lo pedido lo alcanza.
+
+| Configuración (3 giros de 90° cada una) | Vuelta del control | Caída de velocidad a mitad del giro |
+|---|---|---|
+| Antes (`kd` 0,0008, espera fija de 10 ms) | ~19 ms | 33–40 % |
+| Ritmo fijo (descuenta el cálculo) | ~11 ms | 27–28 % |
+| Ritmo fijo y `kd` 0,0016 | ~11 ms | 17–21 % |
+| Ritmo fijo y `kd` 0,0024 | ~11 ms | 15–19 %, con más cambios de signo del esfuerzo |
+
+Desde esta versión el control va a ritmo fijo y `kd` vale 0,0016.
+
+Además, si una vuelta del control se atrasa mucho (en una prueba, una tardó 175 ms), las trayectorias se pausan ese tiempo (`LATE_S`, 50 ms). Antes el robot seguía la trayectoria con el reloj y, después de una pausa, saltaba de golpe a donde ya debería estar: se quedaba quieto y luego se pasaba.
+
+## Zumba parado y da un tirón hacia atrás antes de moverse
+
+Pasa con motores de mucha fricción, como los TT de Yahboom. Al terminar un giro el robot se pasa un poco (unos 2°), y `then hold` lo intenta devolver. Con poca fuerza el motor no se mueve y **zumba**; cuando la fuerza acumulada vence la fricción, el robot **retrocede de golpe**, a veces justo antes del siguiente movimiento.
+
+Desde esta versión, la base de tracción parada no corrige errores menores de `HOLD_TOLERANCE` grados de rueda (5 por defecto, unos 2 mm o 1,5° de giro). En la simulación, el retroceso tras cada giro bajó de unos 1,5° a unos 0,5°. El error que queda no se acumula: el siguiente movimiento parte del ángulo pedido, no del medido.
+
+```python
+import pybricks_xrp
+pybricks_xrp.HOLD_TOLERANCE = 0     # corrige siempre, como antes
+```
+
+> **No probado** en el robot real cuando se escribió esto.
+
 ## Avanza menos (o más) de lo pedido
 
-Mide el diámetro de las ruedas y corrige `wheel` en `set up` ([Calibrar el robot](#/calibrar)).
+Mide el diámetro de las ruedas y corrige `wheel` en `set up` ([Calibrar el robot](#/calibrar)). El diámetro que importa es el **efectivo**: con ruedas LEGO de 62 mm y motores TT, un robot recorrió 923 mm de 1000 pedidos; con `wheel` en 56,8 mm (61,5 × 923 / 1000) recorrió los 1000. Mide con 1000 mm y corrige con esa proporción.
 
 ## Gira menos (o más) de lo pedido
 
 Corrige `axle track`, o usa el giroscopio (`use gyro`) para que el patinaje no importe.
+
+Aunque uses el giroscopio, `axle track` tiene que ser el **efectivo**: el robot calcula con él cómo mover las ruedas, y el giroscopio solo corrige después. Con ruedas LEGO anchas, un robot con 168 mm medidos con regla giraba con 157 mm efectivos: en cada giro de 90° los encoders contaban 6,4° menos que el giroscopio, y el giro se pasaba y volvía. `diagnostico_giros.py` muestra esa diferencia en la columna `enc-gyro`: si crece giro a giro, multiplica `axle track` por (90 − diferencia por giro) / 90.
 
 ## El programa se congela
 

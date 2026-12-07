@@ -111,6 +111,31 @@ hw, g, out, log = run_example("prueba_recta.py")
 check("prueba_recta: avanza 1000 mm", close(hw.x, 1000, 10), "%.1f" % hw.x)
 check("prueba_recta: imprime la distancia", "la base dice" in out, out.strip())
 
+# diagnostico_control (en la simulacion los motores no son Yahboom)
+hw = fresh(slip=1.0)
+codigo = open(os.path.join(here, "..", "examples", "diagnostico_control.py")).read().replace("USAR_YAHBOOM = True", "USAR_YAHBOOM = False")
+g = {"__name__": "__main__"}
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    exec(compile(codigo, "diagnostico_control.py", "exec"), g)
+salida = buf.getvalue()
+check("diagnostico_control: imprime el resumen y las muestras", "muestras:" in salida and "esfuerzo medio" in salida and "30 muestras" in salida, salida.splitlines()[1] if salida else "")
+check("diagnostico_control: imprime el tiempo entre vueltas del control", "tiempo entre vueltas del control (ms)" in salida)
+
+# probar_ganancias (en la simulacion los motores no son Yahboom)
+hw = fresh(slip=1.0)
+codigo = open(os.path.join(here, "..", "examples", "probar_ganancias.py")).read().replace("USAR_YAHBOOM = True", "USAR_YAHBOOM = False")
+g = {"__name__": "__main__"}
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    exec(compile(codigo, "probar_ganancias.py", "exec"), g)
+salida = buf.getvalue()
+lineas = [l for l in salida.splitlines() if "cruces" in l and "corr" in l and "vel " in l]
+check("probar_ganancias: imprime una linea por prueba (A a F)", len(lineas) == 6, "%d lineas" % len(lineas))
+check("probar_ganancias: el robot no se va lejos (avances alternados)", abs(hw.x) < 600, "x = %.1f mm" % hw.x)
+pb.PWM_FREQ = None
+pb.INTEGRATE_MOVING = False
+
 # probar_giroscopio
 hw, g, out, log = run_example("probar_giroscopio.py")
 check("probar_giroscopio: imprime 50 lecturas", out.count("rumbo:") == 50, "%d" % out.count("rumbo:"))

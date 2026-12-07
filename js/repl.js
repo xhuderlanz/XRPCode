@@ -97,9 +97,8 @@ class ReplJS{
             if(this.DEBUG_CONSOLE_ON) console.log("Serial supported in this browser!");
             // Attempt auto-connect when page validated device plugged in, do not start manual selection menu
             navigator.serial.addEventListener('connect', (e) => {
-                if(this.MANNUALLY_CONNECTING  == false){
-                    this.tryAutoConnect();
-                }
+                // Fork: wait a moment for the XRP to finish booting, and retry a few times
+                this.autoConnectSoon(500);
             });
 
 
@@ -1754,6 +1753,25 @@ class ReplJS{
 
         }
     }
+    // Fork: auto-connect to an XRP this site was already allowed to use, when the page opens or
+    // when the cable is plugged in. Retries a few times because the board may still be booting.
+    async autoConnectSoon(delayMs = 0, tries = 4){
+        if(!("serial" in navigator)) return false;
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        await wait(delayMs);
+        for(let i = 0; i < tries; i++){
+            if(this.PORT != undefined && this.DISCONNECT == false) return true;   // already connected
+            if(document.hidden) return false;   // only the tab in front connects, so two editor tabs do not fight for the port
+            if(this.MANNUALLY_CONNECTING == false && this.BUSY == false){
+                const ports = await navigator.serial.getPorts();
+                if(!ports.some(p => this.checkPortMatching(p))) return false;     // no allowed XRP plugged in
+                if(await this.tryAutoConnect()) return true;
+            }
+            await wait(700);
+        }
+        return false;
+    }
+
     async tryAutoConnect(){
         if(this.BUSY == true){
             return;
@@ -1766,7 +1784,7 @@ class ReplJS{
         if(this.DEBUG_CONSOLE_ON) console.log("%cTrying auto connect...");
         var ports = await navigator.serial.getPorts();
         if(Array.isArray(ports)){
-            for(var ip=0; ip<ports.length; ports++){
+            for(var ip=0; ip<ports.length; ip++){
                 if(this.checkPortMatching(ports[ip])) {
                     this.PORT = ports[ip];
                     if(this.DEBUG_CONSOLE_ON) console.log("%cAuto connected!", "color: lime");

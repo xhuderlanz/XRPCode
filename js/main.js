@@ -690,6 +690,12 @@ function registerShell(_container, state){
         document.getElementById('IDXRPName').style.display = "none";
         window.xrpID = "";
     }
+    // Fork: if an XRP this site may already use is plugged in, connect without clicking
+    if(!window.__autoConnectStarted){
+        window.__autoConnectStarted = true;
+        REPL.autoConnectSoon(800);   // after the other panels are ready
+    }
+
     REPL.onConnect = () => {
         window.enableMenuItems();
         // when XRP is connected, show the RUN button and hide the CONNECT XRP button
