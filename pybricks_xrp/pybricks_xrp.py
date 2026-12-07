@@ -22,6 +22,7 @@ try:
     import asyncio
 except ImportError:  # MicroPython antiguo
     import uasyncio as asyncio
+import gc as _gc
 import math
 import time
 
@@ -90,6 +91,9 @@ SETTLE_TOL = 1.0        # grados de rueda: dentro de esto la rueda ya esta en su
 SETTLE_TIME = 0.4       # s maximos de ajuste final; despues el movimiento termina igual
 MOTOR_VOLTAGE = 6.0    # voltios a los que se calibra el esfuerzo; con una bateria de mas voltios se reduce (None = apagado)
 XRP_COUNTS_PER_REV = 585.0   # cuentas por vuelta del motor del XRP que XRPLib supone (12 x 48.75)
+HEADING_KP = 0.03       # esfuerzo por grado de error de rumbo (solo con giroscopio y en movimiento). 0 = apagado
+HEADING_KI = 0.3        # esfuerzo por grado y segundo: corrige que una rueda tire mas que la otra
+HEADING_I_MAX = 0.1     # lo maximo que aporta la parte integral
 GYRO_LAG = 0.007        # s que el rumbo del giroscopio va atrasado respecto a los encoders (medido en el XRP)
 GYRO_SCALE = 1.0        # CALIBRAR: corrige el error de escala del giroscopio (ver docs: Calibrar el robot)
 
@@ -925,6 +929,7 @@ class DriveBase:
         self._settling = False      # ajuste final: la trayectoria termino y se empujan las ruedas a su sitio
         self._off_f = 0.0           # correccion del giroscopio que se aplica (encoders - gyro, filtrada)
         self._last_eh = None
+        self._h_int = 0.0           # integral del error de rumbo (correccion con giroscopio)
         if self not in _DRIVEBASES:
             _DRIVEBASES.append(self)
 
@@ -1255,7 +1260,18 @@ class DriveBase:
         xr = (self._d_ref - half) * self._deg_per_mm
         vl = (self._vd_ref + vhalf) * self._deg_per_mm
         vr = (self._vd_ref - vhalf) * self._deg_per_mm
-        for m, x, v in ((self.left, xl, vl), (self.right, xr, vr)):
+        # Correccion de rumbo con el giroscopio mientras se mueve. Corregir solo con la posicion de cada
+        # rueda es muy debil: 0,5 grados de rumbo son ~1,4 grados de rueda, ~2 % de esfuerzo, y el robot
+        # iba torcido ~0,5 grados en cada recta (medido: ~1 mm de lado por recta, 20 mm en 20 rectas).
+        hc = 0.0
+        if self._gyro and self._traj is not None and not self._settling and HEADING_KP:
+            err = self._h_ref - self._h_off - self.angle()
+            self._h_int = _clamp(self._h_int + err * dt, -HEADING_I_MAX / max(HEADING_KI, 1e-6),
+                                 HEADING_I_MAX / max(HEADING_KI, 1e-6))
+            hc = HEADING_KP * err + HEADING_KI * self._h_int
+        else:
+            self._h_int = 0.0
+        for m, x, v, sg in ((self.left, xl, vl, 1.0), (self.right, xr, vr, -1.0)):
             m._x_ref = x
             m._v_ref = v
             a = m.angle()
@@ -1264,6 +1280,8 @@ class DriveBase:
             m._effort = m._pid(a, dt, holding, HOLD_TOLERANCE if holding else 0.0)
             if self._settling and self._traj is not None:
                 m._effort = self._settle_effort(m, x - a, m._effort, dt)
+            elif hc:
+                m._effort = _clamp(m._effort + sg * hc, -m.control.duty_limit, m.control.duty_limit)
             m._check_stall(_now())
             _hw().motor_effort(m.port, m._dir * m._effort)
 
@@ -1418,8 +1436,28 @@ class StopWatch:
 # ---------------------------------------------------------------------------
 
 
+GC_IN_WAIT_MS = 150     # en un wait() de al menos esto, con nada en movimiento, se libera la memoria ahi (0 = no)
+
+
+def _all_still():
+    for db in _DRIVEBASES:
+        if db._traj is not None or db._settling:
+            return False
+    for m in _MOTORS:
+        if m._traj is not None:
+            return False
+    return True
+
+
 async def wait(time):
-    await _sleep_ms(time)
+    # Liberar memoria congela el programa ~100-170 ms en el XRP (8 MB de memoria). Si pasa a mitad de
+    # una recta los motores siguen con la misma fuerza ese rato: un salto (medido). Hacerlo aqui, en una
+    # espera con el robot quieto, evita casi siempre que pase en movimiento. La espera dura lo mismo.
+    if GC_IN_WAIT_MS and time >= GC_IN_WAIT_MS and _all_still():
+        t = _now()
+        _gc.collect()
+        time -= _diff(_now(), t)
+    await _sleep_ms(max(0, time))
 
 
 async def multitask(*tasks, race=False):
