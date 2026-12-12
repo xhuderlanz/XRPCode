@@ -11,14 +11,14 @@ import math
 #
 # En el suelo, bateria cargada, 60 cm libres al frente y 20 cm libres detras. Se mueve apenas empieza.
 
-USAR_YAHBOOM = True       # True si los dos motores son TT de Yahboom (2340 cuentas, encoder invertido)
+USAR_YAHBOOM = True       # True si los dos motores son TT de Yahboom (2535 cuentas, encoder invertido)
 
 hub = XRPHub()
 left_motor = Motor(Port.A, Direction.CLOCKWISE)
 right_motor = Motor(Port.B, Direction.CLOCKWISE)
 if USAR_YAHBOOM:
-    left_motor.set_encoder(2340, True)
-    right_motor.set_encoder(2340, True)
+    left_motor.set_encoder(2535, True)
+    right_motor.set_encoder(2535, True)
 drive_base = DriveBase(left_motor, right_motor, 62, 153)
 drive_base.settings(300, 750, 150, 750)
 drive_base.use_gyro(False)

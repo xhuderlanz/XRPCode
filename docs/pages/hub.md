@@ -41,13 +41,16 @@ El XRP tiene un solo botón de usuario. **Por defecto lo usan todos los programa
 1. Pulsas **RUN** en el editor (o enciendes el robot, si ya guardaste el programa) y el robot **espera**. El LED de la placa queda encendido.
 2. **Pulsa el botón** del robot: el programa empieza.
 3. **Púlsalo otra vez**: el programa se detiene y los motores quedan sueltos.
-4. **Púlsalo de nuevo**: el programa se ejecuta otra vez desde el principio. Lo mismo ocurre cuando el programa termina solo.
+4. **Púlsalo de nuevo**: el programa se ejecuta otra vez desde el principio.
+5. Cuando el programa **termina solo**, también termina `run_with_button` y el editor vuelve a mostrar **RUN**.
 
 ```python
 run_with_button(main)
 ```
 
-Cada ejecución empieza con la distancia y el ángulo de la base de tracción en 0 y el rumbo del giroscopio en 0. Los ángulos de los motores y las variables globales **no** se reinician. Si el programa da un error, se imprime en el Shell y el robot vuelve a esperar el botón. El bloque `stop program` termina todo.
+Cada ejecución empieza con la distancia y el ángulo de la base de tracción en 0 y el rumbo del giroscopio en 0. Los ángulos de los motores y las variables globales **no** se reinician. Si el programa da un error, se imprime en el Shell y el programa termina. El bloque `stop program` termina todo.
+
+Si prefieres que, al terminar solo, vuelva a esperar el botón para repetirlo (por ejemplo en la pista, sin tocar la computadora), usa `run_with_button(main, repeat=True)`.
 
 Para volver al modo de una sola ejecución (el programa corre al pulsar **RUN** y el botón solo lo detiene), agrega en `set up` el bloque `run program` ([Set up y program](#/setup/modo-de-ejecucion)).
 

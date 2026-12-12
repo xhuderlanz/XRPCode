@@ -422,12 +422,14 @@ class ReplJS{
 
 
     async bleDisconnect(){
+        if(REPL.BLE_RECONNECTING) return;   // Fork: a retry in bleReconnect closed a half-open connection
         if(REPL.DEBUG_CONSOLE_ON) console.log("BLE Disconnected");
         REPL.BLE_DISCONNECT_TIME = Date.now();
         REPL.WRITEBLE = undefined;
         REPL.READBLE = undefined;
         REPL.DATABLE = undefined;
         REPL.DISCONNECT = true; // Will stop certain events and break any EOT waiting functions
+        const wasStop = REPL.STOP;
         if(!REPL.STOP){ //If they pushed the STOP button then don't make it look disconnected it will be right back
             REPL.onDisconnect();
         }
@@ -435,6 +437,22 @@ class ReplJS{
         REPL.RUN_BUSY = false;
         REPL.STOP = false;
         REPL.BUSY = false; 
+        // Fork: reconnect by itself only when the drop was caused by the STOP message (the XRP restarts).
+        // Any other drop (robot turned off, out of range, Bluetooth glitch) leaves it disconnected, with a
+        // line in the Shell instead of the "Error connecting… refresh this page" dialog.
+        const expected = REPL.BLE_EXPECT_RECONNECT && (Date.now() - REPL.BLE_EXPECT_RECONNECT) < 20000;
+        REPL.BLE_EXPECT_RECONNECT = undefined;
+        if(!expected){
+            if(REPL.BLE_DEVICE) REPL.BLE_DEVICE.removeEventListener('gattserverdisconnected', REPL.bleDisconnect);
+            REPL.BLE_DEVICE = undefined;
+            if(wasStop){
+                UIkit.modal(document.getElementById("IDWaitingParent")).hide();
+                REPL.onDisconnect();
+            }
+            try{ window.ATERM.writeln("\r\n[XRPCode] Bluetooth disconnected. Click 'Connect XRP' to connect again."); }catch(e){}
+            document.getElementById('IDConnectBTN').disabled = false;
+            return;
+        }
         //bug must wait for a bit before trying to reconnect. Known Web Bluetooth bug.
         await new Promise(r => setTimeout(r, 400));
         REPL.bleReconnect();
@@ -443,14 +461,34 @@ class ReplJS{
     async bleReconnect(){
         if(this.DISCONNECT){
             if(this.DEBUG_CONSOLE_ON) console.log("Trying ble auto reconnect...");
-            if(! REPL.bleConnect()){
+            // Fork: after STOP the XRP restarts and takes a few seconds to come back on Bluetooth. The
+            // original tried once; when it failed the "Stopping XRP..." window stayed open (or the
+            // "refresh this page" error came up). Now it retries for ~40 s and then gives up cleanly.
+            const device = REPL.BLE_DEVICE;
+            let ok = false;
+            REPL.BLE_RECONNECTING = true;
+            for(let i = 0; i < 4 && !ok && device; i++){
+                if(i > 0){
+                    try{ device.gatt.disconnect(); }catch(e){}
+                    await new Promise(r => setTimeout(r, 1500));
+                }
+                REPL.BLE_DEVICE = device;
+                ok = await REPL.bleConnect(false);
+            }
+            REPL.BLE_RECONNECTING = false;
+            if(!ok){
+                REPL.BLE_DEVICE = undefined;
+                try{ device.removeEventListener('gattserverdisconnected', REPL.bleDisconnect); }catch(e){}
+                try{ device.gatt.disconnect(); }catch(e){}
+                UIkit.modal(document.getElementById("IDWaitingParent")).hide();
                 REPL.onDisconnect();
+                try{ window.ATERM.writeln("\r\n[XRPCode] Bluetooth did not reconnect. Click 'Connect XRP' to connect again."); }catch(e){}
                 document.getElementById('IDConnectBTN').disabled = false;
             }
         }
     }
 
-    async bleConnect(){
+    async bleConnect(showError = true){
         try{
             await new Promise(r => setTimeout(r, 300));
             const server = await this.connectWithTimeout(this.BLE_DEVICE, 10000); //wait for 10seconds to see if it reconnects
@@ -480,7 +518,7 @@ class ReplJS{
             // Perform operations after successful connection
         } catch (error) {
             console.log('timed out: ', error);
-            await window.alertMessage("Error connecting to the XRP. Please refresh this page and try again");
+            if(showError) await window.alertMessage("Error connecting to the XRP. Please refresh this page and try again");
             this.BLE_DEVICE = undefined;
             return false;
         }
@@ -548,6 +586,7 @@ class ReplJS{
 
     //This is writing to cause the XRP to reboot, so we don't expect a response from the BLE. So, we will not ask for one.
     async writeSTOPtoBleDevice(str){
+        this.BLE_EXPECT_RECONNECT = Date.now();   // Fork: the XRP restarts and drops Bluetooth; reconnect only after this
         try{
             await this.WRITEBLE.writeValueWithResponse(this.str2ab(str));  //don't wait since the Windows timeout is long
         } catch(error){
@@ -1761,7 +1800,8 @@ class ReplJS{
         await wait(delayMs);
         for(let i = 0; i < tries; i++){
             if(this.PORT != undefined && this.DISCONNECT == false) return true;   // already connected
-            if(document.hidden) return false;   // only the tab in front connects, so two editor tabs do not fight for the port
+            // Fork: also connects from a tab in the background (the user asked for it). If another editor tab
+            // already has the port, opening it fails and this tab just stays disconnected.
             if(this.MANNUALLY_CONNECTING == false && this.BUSY == false){
                 const ports = await navigator.serial.getPorts();
                 if(!ports.some(p => this.checkPortMatching(p))) return false;     // no allowed XRP plugged in
@@ -1868,11 +1908,8 @@ class ReplJS{
 
         let UserCancled = false;
 
-        var elapseTime = (Date.now() - this.BLE_DISCONNECT_TIME) / 1000;
-        if (elapseTime > 60){
-            await window.alertMessage("Error while detecting bluetooth devices. \nPlease refresh the browser and try again.")
-            return;
-        }
+        // Fork: the original refused to connect 60 s after a Bluetooth drop ("refresh the browser") and left
+        // BUSY set. Now that a drop no longer reconnects by itself, connecting later must work.
 
         // Function to connect to the device
         await navigator.bluetooth.requestDevice({
@@ -1893,13 +1930,24 @@ class ReplJS{
             console.log('Error: ' + error);
         });
         
-        if(UserCancled) return;
+        // Fork: the original returned here with BUSY still set, so the cable auto-connect stopped working
+        // after cancelling the Bluetooth chooser (or after a failed connection).
+        if(UserCancled || this.BLE_DEVICE == undefined){
+            this.MANNUALLY_CONNECTING = false;
+            this.BUSY = false;
+            return;
+        }
 
         document.getElementById("IdWaiting_TitleText").innerText = 'Connecting to XRP...';
         UIkit.modal(document.getElementById("IDWaitingParent")).show();
 
-        await this.bleConnect();
-        this.BLE_DEVICE.addEventListener('gattserverdisconnected', this.bleDisconnect);
+        const device = this.BLE_DEVICE;
+        if(await this.bleConnect()){
+            device.addEventListener('gattserverdisconnected', this.bleDisconnect);
+        }else{
+            UIkit.modal(document.getElementById("IDWaitingParent")).hide();
+            try{ device.gatt.disconnect(); }catch(e){}
+        }
         this.MANNUALLY_CONNECTING = false;
         this.BUSY = false;
         if (this.DEBUG_CONSOLE_ON) console.log("fcg: out of ConnectBLE");

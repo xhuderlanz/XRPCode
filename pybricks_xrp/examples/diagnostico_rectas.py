@@ -18,7 +18,7 @@ import pybricks_xrp as pb
 # Al final: suma del avance (lo que el robot cree que se movio hacia adelante) y del desvio lateral.
 # Compara con lo que mides con una regla.
 
-RUEDA = 60           # mm (pon lo mismo que en tu programa)
+RUEDA = 61.4         # mm (pon lo mismo que en tu programa)
 EJE = 168            # mm
 DIST = 250           # mm de cada recta
 VECES = 10
@@ -30,8 +30,8 @@ MUESTREO = 20        # ms entre medidas
 hub = XRPHub()
 left_motor = Motor(Port.A, Direction.CLOCKWISE)
 right_motor = Motor(Port.B, Direction.CLOCKWISE)
-left_motor.set_encoder(2340, True)
-right_motor.set_encoder(2340, True)
+left_motor.set_encoder(2535, True)
+right_motor.set_encoder(2535, True)
 drive_base = DriveBase(left_motor, right_motor, RUEDA, EJE)
 
 FILA = "%2d %+5d %+7.1f %+7.1f %+6.2f %+6.2f %+6.2f %+6.1f %5d  %7.1f %7.1f"

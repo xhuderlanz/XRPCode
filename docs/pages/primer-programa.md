@@ -32,13 +32,13 @@ Con el modo por defecto, la última línea que genera el editor es `run_with_but
 
 ## 4. Ejecutar
 
-Conecta el XRP, sube la librería si aún no lo hiciste ([Instalación](#/instalar)), guarda con **File ▸ Save to XRP** y pulsa el botón **Run** de arriba. **Después, pulsa el botón del robot para empezar** (el LED de la placa queda encendido mientras espera). Púlsalo otra vez para detenerlo y otra vez para repetir el programa. También puedes detenerlo con **Stop** en el editor.
+Conecta el XRP, sube la librería si aún no lo hiciste ([Instalación](#/instalar)), guarda con **File ▸ Save to XRP** y pulsa el botón **Run** de arriba. **Después, pulsa el botón del robot para empezar** (el LED de la placa queda encendido mientras espera). Púlsalo otra vez para detenerlo y otra vez para repetir el programa. Cuando el programa termina solo, el editor vuelve a mostrar **Run**. También puedes detenerlo con **Stop** en el editor.
 
 ## Qué hace cada parte
 
 - `await`: espera a que el movimiento termine antes de seguir. Los bloques de movimiento ya lo ponen.
 - `then=Stop.HOLD` (el menú `then hold`): al terminar, el robot **se queda sujeto** en su posición. Con `coast` quedaría suelto; con `brake`, frenado.
-- `run_task(main())`: ejecuta el programa **una vez** y se encarga de detener los motores al terminar o cuando alguien pulse el botón. (Los bloques generan por defecto `run_with_button(main)`, que además espera el botón para empezar y para repetir: ver [Empezar con el botón](#/hub/empezar-detener-y-repetir-con-el-boton). Los ejemplos de esta documentación usan `run_task` para correr una vez.)
+- `run_task(main())`: ejecuta el programa **una vez** y se encarga de detener los motores al terminar o cuando alguien pulse el botón. (Los bloques generan por defecto `run_with_button(main)`, que además espera el botón para empezar y, si lo detienes con el botón, para repetir: ver [Empezar con el botón](#/hub/empezar-detener-y-repetir-con-el-boton). Los ejemplos de esta documentación usan `run_task` para correr una vez.)
 
 ## Siguientes pasos
 

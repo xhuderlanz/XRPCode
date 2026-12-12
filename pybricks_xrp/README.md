@@ -8,7 +8,7 @@
 
 ## Documentación
 Está en `../docs/` y se abre con el mismo servidor del editor: http://127.0.0.1:8080/docs/index.html
-(17 páginas: instalación, hardware, cada bloque con su Python, referencia, calibración, diferencias con Pybricks y XRPLib, solución de problemas, licencias).
+(18 páginas: instalación, hardware, cada bloque con su Python, referencia, calibración, diferencias con Pybricks y XRPLib, solución de problemas, licencias).
 Los ejemplos de la documentación están en `examples/` y se prueban con `simulacion/test_ejemplos_docs.py`.
 
 ## Instalar en el robot
@@ -20,10 +20,14 @@ Los ejemplos de la documentación están en `examples/` y se prueban con `simula
 ```bash
 cd simulacion
 python3 test_pybricks_xrp.py      # motores, base, gyro, multitask, botón de parada
+python3 test_calibrar.py          # el programa de calibración entero, con robots de medidas conocidas
 python3 test_programa_bloques.py  # el Python generado por los bloques, de punta a punta
 ```
 
-## Calibrar en el robot real (no se ha probado en hardware)
+## Calibrar en el robot real
+Sube `examples/calibrar_robot.py`, pulsa RUN y contesta en el Shell. Va por etapas (encoder, rectas, giros, cuadrados) y al final imprime el programa con los valores de tu robot. Explicado en `../docs/pages/calibrar.md`; lo que se arregló y cómo se midió, en `../docs/pages/precision.md`.
+
+A mano, cada ajuste por separado:
 1. `HEADING_SIGN`: gira el robot a la derecha a mano; `hub.imu.heading()` debe subir. Si baja, cambia a `1`.
 2. Velocidad máxima de cada motor: con el robot levantado, `await motor.calibrate()` (ajusta `control.max_speed`).
 3. Ganancias: si el motor oscila al llegar, baja `kp` con `motor.control.pid(kp=...)`; si se queda corto, súbelo.

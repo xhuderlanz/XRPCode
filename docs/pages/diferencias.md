@@ -34,10 +34,10 @@ XRPLib es la librería de fábrica del XRP. **Se puede seguir usando** en el mis
 | Hacer dos cosas a la vez | No | `multitask` |
 | Aceleración controlada | No | Sí |
 | `then` (sujetar, frenar, soltar) | No | Sí |
-| Servos | Sí | No |
+| Servos | Sí | Sí |
 | Funciones bloqueantes | Sí (`time.sleep`) | **Prohibido** (usa `await wait`) |
 
-> **Cuidado**: **no mezcles las dos formas sobre los mismos motores** en el mismo programa. Mientras `pybricks_xrp` controla un motor, XRPLib no debe darle órdenes de movimiento. Para los servos, usa XRPLib: no están en `pybricks_xrp`.
+> **Cuidado**: **no mezcles las dos formas sobre los mismos motores** en el mismo programa. Mientras `pybricks_xrp` controla un motor, XRPLib no debe darle órdenes de movimiento. Lo mismo con los servos.
 
 ## Con los bloques originales de XRPCode
 

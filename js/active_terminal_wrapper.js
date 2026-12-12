@@ -22,6 +22,34 @@ class ActiveTerminal{
         this.FITADDON = new FitAddon.FitAddon();    // The Xterm fit addon object
         this.TERM.loadAddon(this.FITADDON);         // Load fit addon in Xterm.js
 
+        // Boton "Clear" (esquina superior derecha) y Cmd+K / Ctrl+K: borran lo que se ve en el Shell.
+        // No envian nada al robot.
+        this._container.element.style.position = "relative";
+        this.CLEAR_BTN = document.createElement("button");
+        this.CLEAR_BTN.className = "shell-clear-btn";
+        this.CLEAR_BTN.type = "button";
+        this.CLEAR_BTN.textContent = "Clear";
+        const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+        this.CLEAR_BTN.title = "Borrar el Shell (" + (isMac ? "Cmd" : "Ctrl") + "+K)";
+        this.CLEAR_BTN.addEventListener("mousedown", (e) => e.preventDefault());   // no robar el foco
+        this.CLEAR_BTN.addEventListener("click", (e) => {
+            e.stopPropagation();
+            this.clear();
+            this.TERM.focus();
+        });
+        this._container.element.appendChild(this.CLEAR_BTN);
+        this.TERM.attachCustomKeyEventHandler((e) => {
+            const mod = isMac ? (e.metaKey && !e.ctrlKey) : (e.ctrlKey && !e.metaKey);
+            if (mod && !e.altKey && !e.shiftKey && (e.key === "k" || e.key === "K")) {
+                if (e.type === "keydown") {
+                    e.preventDefault();
+                    this.clear();
+                }
+                return false;       // xterm no la procesa (no llega al robot)
+            }
+            return true;
+        });
+
         //this.setDarkTheme();
 
         // Wait until all components have divs before fitting
@@ -68,6 +96,12 @@ class ActiveTerminal{
         this.writeln("Waiting for connection...");
 
         this.AUTO_RESIZING = true;
+    }
+
+
+    // Borra la pantalla y el historial; deja la linea actual (el ">>>" o lo que se este escribiendo)
+    clear(){
+        this.TERM.clear();
     }
 
 

@@ -22,7 +22,19 @@ sensor_izquierdo.reflection()    # 0 = negro ... 100 = blanco
 
 Mide cuánta luz vuelve del suelo. La escala es la de Pybricks: **100 es blanco y 0 es negro** (XRPLib da lo contrario; la librería lo invierte).
 
-Con dos sensores, la diferencia entre el izquierdo y el derecho sirve para seguir una línea ([ejemplo abajo](#/sensors/ejemplo-seguidor-de-linea)).
+Con dos sensores, la diferencia entre el izquierdo y el derecho sirve para seguir una línea ([ejemplo abajo](#/sensors/ejemplo-seguidor-de-linea)), o puedes usar el bloque [`follow line`](#/drivebase/follow-line) que lo hace por ti.
+
+La placa del XRP tiene **dos** sensores de línea, uno a cada lado (no hay central).
+
+### Calibrar los sensores de línea
+
+Cada sensor lee distinto, y cada lona también. Sin calibrar, un 50 en el sensor izquierdo puede ser el borde de la línea y en el derecho puede ser blanco puro, y el robot se desvía hacia un lado.
+
+El programa `calibrar_sensor_linea.py` (en los ejemplos) mide, **con el robot quieto**, lo que lee cada sensor sobre tu blanco y sobre tu negro. También **averigua cuál es el de tu izquierda y cuál el de tu derecha**: tú tapas con negro el de tu izquierda (mirando el robot desde atrás, hacia donde avanza) y el programa ve cuál sensor de XRPLib bajó. Si en tu montaje XRPLib llama `RIGHT` al de tu izquierda, te lo avisa y te da los lados ya cambiados. Al final te da `black`, `white` y el lado (`on`) para cada uno, que pones en el bloque `light sensor` de [`set up`](#/setup/sensor-de-luz-linea), y te deja ver las lecturas ya corregidas.
+
+Hazlo en el mismo suelo y con la misma luz donde vas a competir.
+
+@example calibrar_sensor_linea.py
 
 ## Giroscopio: rumbo
 
@@ -65,6 +77,10 @@ reloj.reset()
 ## Ejemplo: seguidor de línea
 
 @example seguir_linea.py
+
+## Ejemplo: seguir una línea una distancia
+
+@example seguir_linea_distancia.py
 
 ## Ejemplo: avanzar hasta un obstáculo
 

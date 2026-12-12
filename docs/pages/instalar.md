@@ -69,7 +69,7 @@ Si no aparece ningún error, la librería y `asyncio` están listos. `ImportErro
 3. Pon el robot en el suelo con espacio libre por delante.
 4. **File ▸ Save to XRP** (o **Cmd/Ctrl+S**) y pulsa **RUN**. Para detenerlo, pulsa el botón del robot o **STOP** en el editor.
 
-> **No probado**: una primera prueba en un XRP real hizo que el robot se moviera, pero su precisión, el sentido del giroscopio y las ganancias del control no se han medido. Sigue la [calibración](#/calibrar).
+> **Los valores por defecto no son los de tu robot.** La librería se ha probado en un solo robot real, y funcionó bien después de calibrarlo. Antes de fiarte de las distancias y los giros, [calibra el tuyo](#/calibrar).
 
 ## Actualizar la librería
 

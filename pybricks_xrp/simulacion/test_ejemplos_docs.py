@@ -78,6 +78,35 @@ hw, g, out, log = run_example("seguir_linea.py")
 check("seguir_linea: avanza ~300 mm en 3 s y se detiene", 250 < g["drive_base"].distance() < 330 and hw.m[1].mode == "coast",
       "%.0f mm" % g["drive_base"].distance())
 
+# seguir_linea_distancia: la linea queda entre los dos sensores (misma geometria que en test_pybricks_xrp)
+src_l = open(os.path.join(here, "test_pybricks_xrp.py")).read()
+head_l = src_l.split("# ---------------------------------------------------------------- motores")[0]
+cls_l = src_l[src_l.index("class LineaHW"):src_l.index("def sigue(")]
+exec(cls_l, ns)
+hw = ns["LineaHW"](1.0)
+pb.set_hardware(hw)
+hw.y, hw.heading_true = 12.0, 0.0
+g = {"__name__": "__main__"}
+exec(compile(open(os.path.join(here, "..", "examples", "seguir_linea_distancia.py")).read(), "seguir_linea_distancia.py", "exec"), g)
+check("seguir_linea_distancia: recorre 500 mm y queda dentro de la linea", close(g["drive_base"].distance(), 500, 8) and abs(hw.y) < 11,
+      "%.0f mm, y %.1f" % (g["drive_base"].distance(), hw.y))
+pb._DRIVEBASES.remove(g["drive_base"])
+
+# prueba_linea: misma geometria; imprime lecturas y recorre la distancia
+hw = ns["LineaHW"](1.0)
+pb.set_hardware(hw)
+hw.y, hw.heading_true = 9.0, 0.0
+g = {"__name__": "__main__"}
+out = io.StringIO()
+dormir_p, _t0 = None, None
+codigo_p = open(os.path.join(here, "..", "examples", "prueba_linea.py")).read().replace("Side.RIGHT, 13, 25", "Side.LEFT, 20, 70").replace("Side.LEFT, 11, 28", "Side.RIGHT, 10, 90").replace("set_encoder(2535, True)", "set_encoder(585, False)")
+with contextlib.redirect_stdout(out):
+    exec(compile(codigo_p, "prueba_linea.py", "exec"), g)
+check("prueba_linea: recorre 400 mm sin salirse de la linea", close(g["drive_base"].distance(), 400, 10) and abs(hw.y) < 11,
+      "%.0f mm, y %.1f" % (g["drive_base"].distance(), hw.y))
+check("prueba_linea: imprime las lecturas y termina", "Lecturas al empezar" in out.getvalue() and "400 mm" in out.getvalue() and "Listo" in out.getvalue(), out.getvalue()[-300:])
+pb._DRIVEBASES.remove(g["drive_base"])
+
 # hasta_obstaculo
 hw, g, out, log = run_example("hasta_obstaculo.py")
 check("hasta_obstaculo: se detiene cerca de 150 mm del obstaculo (sueltas, avanza un poco mas)", 100 < hw.distance_mm() < 190, "%.0f mm" % hw.distance_mm())
@@ -164,6 +193,60 @@ check("calibrate con el motor bloqueado no cambia max_speed", v < 100 and stuck.
 hw, g, out, log = run_example("repetir_ida_y_vuelta.py")
 check("repetir_ida_y_vuelta: vuelve al punto de partida", math.hypot(hw.x, hw.y) < 20, "(%.1f, %.1f)" % (hw.x, hw.y))
 check("repetir_ida_y_vuelta: 3600 grados de giro", close(g["drive_base"].angle(), 3600, 12), "%.1f" % g["drive_base"].angle())
+
+# calibrar_sensor_linea: el usuario coloca el robot en tres pasos; el programa debe encontrar negro y blanco
+# y averiguar cual sensor es el de su izquierda (aunque XRPLib lo llame RIGHT)
+import builtins
+import time as _time
+L, R = pb.Side.LEFT, pb.Side.RIGHT
+
+
+def calibra_sensores(pasos):
+    """pasos: lo que lee (Side.LEFT, Side.RIGHT) tras cada Enter del usuario: blanco, izquierda negra, derecha negra."""
+    hw = fresh(slip=1.0)
+    n = [0]
+
+    def falso_input(texto=""):
+        n[0] += 1
+        return ""
+
+    hw.reflection = lambda side: pasos[min(n[0], len(pasos)) - 1 if n[0] else 0][0 if side == L else 1]
+    codigo = open(os.path.join(here, "..", "examples", "calibrar_sensor_linea.py")).read()
+    g = {"__name__": "__main__"}
+    buf = io.StringIO()
+    dormir, entrada = _time.sleep, builtins.input
+    _time.sleep, builtins.input = (lambda s: None), falso_input
+    try:
+        with contextlib.redirect_stdout(buf):
+            try:
+                exec(compile(codigo, "calibrar_sensor_linea.py", "exec"), g)
+            except SystemExit:
+                pass
+    finally:
+        _time.sleep, builtins.input = dormir, entrada
+    return buf.getvalue(), g
+
+
+salida, g = calibra_sensores([(87.0, 90.0), (14.0, 90.0), (87.0, 12.0)])
+check("calibrar_sensor_linea: montaje normal, izquierdo es Side.LEFT", "sensor_izquierdo = LightSensor(Side.LEFT, black=14, white=87)" in salida
+      and "sensor_derecho = LightSensor(Side.RIGHT, black=12, white=90)" in salida, salida[-900:])
+check("calibrar_sensor_linea: montaje normal no avisa de lados cambiados", "OJO" not in salida)
+check("calibrar_sensor_linea: el sensor queda calibrado (87 da 100, 14 da 0)",
+      close(g["izquierdo"]._white, 87, 0.01) and close(g["izquierdo"]._black, 14, 0.01))
+check("calibrar_sensor_linea: no imprime el signo mayor (el editor creeria que termino)", chr(62) not in salida)
+salida, g = calibra_sensores([(87.0, 90.0), (87.0, 14.0), (12.0, 90.0)])
+check("calibrar_sensor_linea: lados cambiados, izquierdo es Side.RIGHT", "sensor_izquierdo = LightSensor(Side.RIGHT, black=14, white=90)" in salida
+      and "sensor_derecho = LightSensor(Side.LEFT, black=12, white=87)" in salida, salida[-900:])
+check("calibrar_sensor_linea: lados cambiados avisa con OJO", "OJO" in salida and "Side.RIGHT al sensor de tu izquierda" in salida)
+salida, _ = calibra_sensores([(87.0, 90.0), (20.0, 25.0), (87.0, 12.0)])
+check("calibrar_sensor_linea: si bajan los dos igual, pide repetir", "no se sabe cual tapaste" in salida and "sensor_izquierdo" not in salida)
+salida, _ = calibra_sensores([(87.0, 90.0), (14.0, 90.0), (14.0, 90.0)])
+check("calibrar_sensor_linea: si en el paso 3 tapa el mismo, avisa", "No bajo el sensor que esperaba" in salida and "sensor_izquierdo" not in salida)
+salida, _ = calibra_sensores([(28.8, 25.2), (28.8, 10.9), (10.0, 25.2)])
+check("calibrar_sensor_linea: contraste bajo (14 y 19 puntos) avisa pero calibra", "Poco contraste" in salida
+      and "sensor_izquierdo = LightSensor(Side.RIGHT, black=11, white=25)" in salida, salida[-700:])
+salida, _ = calibra_sensores([(50.0, 52.0), (48.0, 52.0), (50.0, 50.0)])
+check("calibrar_sensor_linea: sin diferencia no calibra", "sensor_izquierdo" not in salida)
 
 # stop_program (el bloque 'stop program' genera raise SystemExit)
 hw = fresh(slip=1.0)

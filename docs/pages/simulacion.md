@@ -10,6 +10,7 @@ Desde la carpeta `pybricks_xrp/simulacion` (solo hace falta Python 3):
 python3 test_pybricks_xrp.py      # motores, base, gyro, multitask, botón de parada
 python3 test_programa_bloques.py  # el Python generado por los bloques
 python3 test_ejemplos_docs.py     # cada ejemplo de esta documentación
+python3 test_calibrar.py          # la calibración completa, con robots de medidas conocidas
 ```
 
 Cada línea dice `PASS` o `FAIL`, y al final `ALL OK` si todo pasó.

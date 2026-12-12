@@ -163,6 +163,7 @@ const PYB_ICON_BODIES = {
     program: '<path d="M8 7 L22 15 L8 23 Z" fill="#fff"/>',
     setup: '<rect x="4" y="7" width="20" height="16" rx="3"/><circle cx="10" cy="15" r="2" fill="#fff"/><circle cx="18" cy="15" r="2" fill="#fff"/>',
     motor: '<circle cx="14" cy="15" r="9"/><path d="M14 10.5v9M9.5 15h9"/>',
+    servo: '<rect x="4" y="11" width="16" height="10" rx="2"/><circle cx="16" cy="11" r="3" fill="#fff"/><path d="M16 11l8-5"/>',
     drivebase: '<circle cx="8" cy="19" r="4.5"/><circle cx="20" cy="19" r="4.5"/><path d="M8 9h12M16 6l4 3-4 3"/>',
     sensor: '<circle cx="14" cy="15" r="2.6" fill="#fff"/><path d="M9 10a7 7 0 0 0 0 10M19 10a7 7 0 0 1 0 10M6 7a11 11 0 0 0 0 16M22 7a11 11 0 0 1 0 16"/>',
     distance: '<rect x="4" y="10" width="20" height="10" rx="2"/><circle cx="10" cy="15" r="2.5"/><circle cx="18" cy="15" r="2.5"/>',

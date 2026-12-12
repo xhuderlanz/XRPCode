@@ -19,14 +19,14 @@ La base de tracción usa normalmente `A` y `B` (los motores de las ruedas). `C` 
 
 El XRP tiene además **conectores de servo** (hasta cuatro; la versión beta solo trae dos). Son salidas distintas, con otros pines.
 
-> **No probado / no incluido**: la librería `pybricks_xrp` **todavía no maneja servos**. Se usan con XRPLib directamente (`Servo.get_default_servo(1)`). En la categoría Elementary de WRO los servos cuentan como motores.
+Se usan con `Servo(Port.S1)` y la categoría **Servos** de los bloques ([Motores](#/motors/servos)). Un servo no mide su posición: solo recibe el ángulo al que debe ir. En la categoría Elementary de WRO los servos cuentan como motores.
 
 ## Sensores
 
 | Sensor | En los bloques | En Python | Notas |
 |---|---|---|---|
 | Distancia (ultrasonido) | `distance sensor` | `UltrasonicSensor()` | Devuelve milímetros |
-| Línea (reflectancia) | `light sensor` | `LightSensor(Side.LEFT)` | 0 = negro, 100 = blanco; izquierdo y derecho (el central solo en algunas versiones) |
+| Línea (reflectancia) | `light sensor` | `LightSensor(Side.LEFT, black=…, white=…)` | 0 = negro, 100 = blanco; izquierdo y derecho (la placa no tiene sensor central). Calíbralo con `calibrar_sensor_linea.py` |
 | Giroscopio (IMU) | `get heading` | `hub.imu.heading()` | Del propio robot |
 | Botón de usuario | `button is pressed` | `hub.buttons.pressed()` | Es también el botón de parada |
 | LED | `light on` | `hub.light.on(Color.RED)` | |
@@ -34,7 +34,7 @@ El XRP tiene además **conectores de servo** (hasta cuatro; la versión beta sol
 
 ## El botón y el programa
 
-Por defecto, los programas hechos con bloques usan **el botón del XRP para todo**: pulsarlo **empieza** el programa, pulsarlo de nuevo lo **detiene**, y otra pulsación lo **ejecuta otra vez** desde el principio ([Hub](#/hub/empezar-detener-y-repetir-con-el-boton)). Con `run_task()` (programas de una sola ejecución), **pulsar el botón detiene el programa**, igual que el botón central de un hub de Pybricks: se cancelan todas las tareas y los motores quedan sueltos. El botón se ignora hasta que lo sueltes después de iniciar el programa. Para esperar el botón en medio del programa, usa el bloque `wait for button press` ([Hub](#/hub/esperar-el-boton-dentro-del-programa)): mientras espera, ese botón no lo detiene.
+Por defecto, los programas hechos con bloques usan **el botón del XRP para todo**: pulsarlo **empieza** el programa, pulsarlo de nuevo lo **detiene**, y otra pulsación lo **ejecuta otra vez** desde el principio; cuando el programa termina solo, termina del todo ([Hub](#/hub/empezar-detener-y-repetir-con-el-boton)). Con `run_task()` (programas de una sola ejecución), **pulsar el botón detiene el programa**, igual que el botón central de un hub de Pybricks: se cancelan todas las tareas y los motores quedan sueltos. El botón se ignora hasta que lo sueltes después de iniciar el programa. Para esperar el botón en medio del programa, usa el bloque `wait for button press` ([Hub](#/hub/esperar-el-boton-dentro-del-programa)): mientras espera, ese botón no lo detiene.
 
 > **Ojo**: si compites en WRO, revisa en el reglamento del año cómo debe ser el botón de inicio y parada de tu robot. Este proyecto no garantiza que cumpla.
 
@@ -44,16 +44,16 @@ Se pueden conectar motores que no son los del XRP, pero **no son intercambiables
 
 | | Motor del XRP (SparkFun) | TT con encoder de Yahboom |
 |---|---|---|
-| Reducción | 1:48 | 1:45 |
+| Reducción | 1:48,75 | 1:45 según la ficha; **1:48,75 medida** |
 | Velocidad en vacío a 6 V | 240 rpm | 355 rpm |
 | Torque | 1 kg·cm (bloqueo) | 1,2 kg·cm (nominal) |
 | Corriente de bloqueo | 0,7 A | 1,4 A |
-| Cuentas del encoder por vuelta | **585** | **2340** (13 pulsos × 4 × 45) |
+| Cuentas del encoder por vuelta | **585** | **2535** medidas (13 pulsos × 4 × 48,75); con la ficha saldrían 2340 |
 | Conector | JST-SH de 6 pines (por confirmar) | PH2.0 de 6 pines |
 
 Lo que suele fallar, de más a menos probable:
 
-1. **Cuentas por vuelta distintas.** XRPLib supone 585 cuentas por vuelta. Con 2340 el robot cree que la rueda gira **cuatro veces más** de lo real: se queda en la cuarta parte del recorrido o del giro. En la librería se corrige con `Motor(Port.C, counts_per_rev=2340)`. El número real se mide, no se supone: gira la rueda una vuelta a mano y lee las cuentas con el programa de abajo.
+1. **Cuentas por vuelta distintas.** XRPLib supone 585 cuentas por vuelta. Con unas 2535 el robot cree que la rueda gira **cuatro veces más** de lo real: se queda en la cuarta parte del recorrido o del giro. En la librería se corrige con `Motor(Port.C, counts_per_rev=2535)`. El número real se mide, no se supone: usa el programa de abajo y después [comprueba con 10 vueltas](#/hardware/comprobar-con-10-vueltas).
 2. **Encoder con el sentido invertido.** Si las cuentas bajan cuando el motor gira hacia adelante, el control corrige al revés y el motor se **desboca a toda velocidad**. Se corrige con `Motor(Port.C, reverse_encoder=True)`. (`Direction.COUNTERCLOCKWISE` invierte el motor **y** el encoder a la vez, y no arregla este caso.)
 3. **Cableado.** Los dos motores tienen seis cables, pero los conectores son distintos y el riesgo está en **dónde cae el pin 1**. Datos de los fabricantes:
 
@@ -81,11 +81,24 @@ Lo que suele fallar, de más a menos probable:
 Con las cuentas por vuelta y el sentido que mide, configura el motor:
 
 - **En bloques:** en `set up`, después del bloque del motor, agrega **`motor … encoder … counts/turn`** ([Set up y program](#/setup/encoder-de-otro-motor)).
-- **En Python:** `tt = Motor(Port.C, counts_per_rev=2340, reverse_encoder=True)`, o después de crearlo, `tt.set_encoder(2340, True)`.
+- **En Python:** `tt = Motor(Port.C, counts_per_rev=2535, reverse_encoder=True)`, o después de crearlo, `tt.set_encoder(2535, True)`.
 
-El programa mide también la **velocidad aproximada** (cuentas por segundo): con esfuerzo 0,5 un motor de 355 rpm y 2340 cuentas por vuelta da unas 7000 cuentas/s, mientras que con 585 cuentas por vuelta saldrían unas 1700. Es una comprobación más fiable que girar la rueda a mano, que cambia mucho de una prueba a otra.
+El programa mide también la **velocidad aproximada** (cuentas por segundo): con esfuerzo 0,5 un motor de 355 rpm y 2535 cuentas por vuelta da unas 7500 cuentas/s, mientras que con 585 cuentas por vuelta saldrían unas 1700. Es una comprobación más fiable que girar la rueda a mano, que cambia mucho de una prueba a otra.
 
 Con `REVERSA` en el programa de prueba usa el encoder **invertido** (`counts down` o `reverse_encoder=True`). Si con eso el robot avanza **hacia atrás**, además cambia el sentido del motor (`with forward: counterclockwise`): la dirección del encoder y la del motor se arreglan por separado.
+
+### Comprobar con 10 vueltas
+
+Girar una sola vuelta a mano da un número aproximado. Para afinarlo, levanta el robot, pon una marca en la rueda arriba (a las 12) y pide 10 vueltas:
+
+```python
+await left_motor.run_angle(180, 3600)
+```
+
+- Si la marca **vuelve a las 12** después de 10 vueltas, el número está bien.
+- Si no, cuenta las vueltas reales: `cuentas correctas = cuentas puestas × 10 ÷ vueltas reales`. Ejemplo medido en un robot con motores de Yahboom: con 2340 la rueda dio unas 9,24 vueltas, y 2340 × 10 ÷ 9,24 ≈ 2534.
+
+**Señal de que las cuentas están mal:** para que las rectas salgan exactas tienes que poner en `wheel` un diámetro muy distinto del que mides con la regla. En ese robot hacían falta 56,7 mm con una llanta de 61 a 62 mm; con las cuentas correctas bastan 61,4 mm. Si corriges las cuentas, corrige también `wheel`: los dos números van juntos.
 
 ## Baterías
 

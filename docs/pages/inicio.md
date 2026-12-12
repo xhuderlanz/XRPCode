@@ -6,7 +6,7 @@ Esta documentación es de un **fork de XRPCode** (el editor web del robot XRP) q
 - **Una librería de Python, `pybricks_xrp`**, que hace que esos bloques funcionen en el XRP: motores con trayectorias que aceleran y frenan, base de tracción con giroscopio opcional y `multitask`.
 - **Un panel de Python** (botón `</>` del editor) para ver el código que generan los bloques.
 
-> **Poco probado en un XRP real.** El comportamiento descrito aquí se desarrolló y probó en una simulación en computador. Una primera prueba en un XRP real hizo que el robot se moviera, pero su precisión no se ha medido. Antes de usarlo en una competencia sigue la guía de [calibración](#/calibrar).
+> **Probado en un solo robot real.** En él, un recorrido de 90 movimientos seguidos terminó a menos de 4 mm del inicio ([cómo se llegó ahí](#/precision)). Cada robot necesita sus propios valores: antes de usarlo en una competencia, sigue la guía de [calibración](#/calibrar).
 
 ## Cómo funciona
 
@@ -28,7 +28,7 @@ Los nombres que ves en el Python (`DriveBase`, `Motor`, `multitask`, `run_task`�
 
 | Incluido | No incluido (todavía) |
 |---|---|
-| Motores con encoder (4 puertos) | Servos |
+| Motores con encoder (4 puertos) y servos | Medir la posición de un servo |
 | Base de tracción con y sin giroscopio | Sensor de color (el XRP no lo trae) |
 | Sensor de distancia y sensores de línea | Bluetooth, control remoto, matriz de luces |
 | `multitask`, tareas propias, cronómetro | Bloques para `move_by` y batería (solo Python) |

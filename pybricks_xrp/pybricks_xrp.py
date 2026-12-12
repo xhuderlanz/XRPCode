@@ -36,6 +36,10 @@ class Port:
     B = 2   # motor derecho del XRP
     C = 3   # motor 3
     D = 4   # motor 4
+    S1 = "S1"   # servos (el XRP Beta solo tiene S1 y S2)
+    S2 = "S2"
+    S3 = "S3"
+    S4 = "S4"
 
 
 class Direction:
@@ -89,9 +93,15 @@ SETTLE_EFFORT = 0.06    # ajuste final de la base de traccion: esfuerzo con que 
 SETTLE_RAMP = 0.4       # cuanto sube ese esfuerzo por segundo mientras la rueda no se mueve
 SETTLE_TOL = 1.0        # grados de rueda: dentro de esto la rueda ya esta en su sitio (1 grado de rueda ~ 0,4 de giro)
 SETTLE_TIME = 0.4       # s maximos de ajuste final; despues el movimiento termina igual
+CHAIN_TOL = 5.0         # grados de rueda: en una recta, con las dos ruedas a menos de esto del final, el programa ya sigue con el
+                        # movimiento siguiente, sin esperar el ajuste final (0 = esperarlo siempre)
+CHAIN_SPEED = 100.0     # grados/s de rueda: y girando mas despacio que esto
+FOLLOW_LAG = 0.04   # s: las ruedas van ese tiempo detras de su referencia; follow_line empieza a frenar antes
 MOTOR_VOLTAGE = 6.0    # voltios a los que se calibra el esfuerzo; con una bateria de mas voltios se reduce (None = apagado)
 XRP_COUNTS_PER_REV = 585.0   # cuentas por vuelta del motor del XRP que XRPLib supone (12 x 48.75)
-HEADING_KP = 0.03       # esfuerzo por grado de error de rumbo (solo con giroscopio y en movimiento). 0 = apagado
+SERVO_SPEED = 400.0     # grados/s que tarda un servo comun (para esperar cuando salta de golpe)
+SERVO_FIRST_MS = 500    # espera del primer movimiento de un servo (no se sabe de donde viene)
+HEADING_KP = 0.03       # esfuerzo por grado de error de rumbo (solo con giroscopio y en rectas). 0 = apagado
 HEADING_KI = 0.3        # esfuerzo por grado y segundo: corrige que una rueda tire mas que la otra
 HEADING_I_MAX = 0.1     # lo maximo que aporta la parte integral
 GYRO_LAG = 0.007        # s que el rumbo del giroscopio va atrasado respecto a los encoders (medido en el XRP)
@@ -114,6 +124,7 @@ class _XRPHardware:
         self._range = None
         self._refl = None
         self._buzzer = None
+        self._servos = None
 
     def _m(self, port):
         m = self._motors.get(port)
@@ -198,7 +209,13 @@ class _XRPHardware:
         if self._range is None:
             from XRPLib.rangefinder import Rangefinder
             self._range = Rangefinder.get_default_rangefinder()
-        return self._range.distance() * 10.0
+        # XRPLib repite la ultima medida si tiene menos de 3 ms, pero su reloj (ticks_us) da la vuelta: tras
+        # ~9 minutos sin usar el sensor la diferencia sale negativa y repetia la medida vieja durante otros
+        # ~9 minutos (medido: 646 mm fijos con el robot en movimiento). cms = 0 le obliga a medir.
+        r = self._range
+        if r.cms and time.ticks_diff(time.ticks_us(), r.last_echo_time) < 0:
+            r.cms = 0
+        return r.distance() * 10.0
 
     def reflection(self, side):
         if self._refl is None:
@@ -222,6 +239,22 @@ class _XRPHardware:
             pwm.duty_u16(32768)
         else:
             pwm.duty_u16(0)
+
+    def servo_angle(self, index, degrees):
+        """degrees None: suelta el servo (sin fuerza)."""
+        if self._servos is None:
+            self._servos = {}
+        sv = self._servos.get(index)
+        if sv is None:
+            from XRPLib.servo import Servo as _XServo
+            sv = _XServo.get_default_servo(index)
+            if isinstance(sv, Exception):       # XRPLib devuelve (no lanza) la excepcion
+                raise ValueError("Este XRP no tiene el servo S%d" % index)
+            self._servos[index] = sv
+        if degrees is None:
+            sv.free()
+        else:
+            sv.set_angle(degrees)
 
     def battery_mv(self):
         # Algunas versiones de XRPLib no tienen get_battery_voltage(): entonces devuelve 0 (sin medida)
@@ -430,22 +463,23 @@ def _sign(x):
 class _Trajectory:
     """Va de x0 a x1. Empieza a v0 y termina a v_end (0 = parado)."""
 
-    def __init__(self, x0, x1, v0, vmax, acc, v_end=0.0):
+    def __init__(self, x0, x1, v0, vmax, acc, v_end=0.0, dec=None):
+        """acc: aceleracion al arrancar; dec: al frenar (None = igual que acc)."""
         self.x0 = x0
         self.d = x1 - x0
         self.s = 1 if self.d >= 0 else -1
         D = abs(self.d)
         vmax = abs(vmax)
         acc = max(abs(acc), 1e-6)
+        dec = acc if dec is None else max(abs(dec), 1e-6)
         v0 = _clamp(v0 * self.s, 0.0, vmax)
         ve = _clamp(abs(v_end), 0.0, vmax)
         if D < 1e-9:
             self.t1 = self.t2 = self.T = 0.0
             self.v0 = self.vp = self.ve = 0.0
             self.acc = acc
-            self.dec = acc
+            self.dec = dec
             return
-        dec = acc
         vp = vmax
         d_up = (vp * vp - v0 * v0) / (2 * acc)
         d_dn = (vp * vp - ve * ve) / (2 * dec)
@@ -904,6 +938,8 @@ class DriveBase:
         self.axle_track = axle_track
         self._deg_per_mm = 360.0 / (math.pi * wheel_diameter)
         self._settings = [200.0, 750.0, 150.0, 750.0]   # mm/s, mm/s2, grados/s, grados/s2
+        self._decel = [750.0, 750.0]                    # frenada: mm/s2 (recta), grados/s2 (giro)
+        self._rev = None            # (arrancar, frenar) al ir hacia atras; None = igual que hacia adelante
         self._gyro = False
         self._hub = None
         self._d_off = 0.0
@@ -966,13 +1002,44 @@ class DriveBase:
             self._gyro_off = self._gyro_h() - angle
             self._off_f = self._raw_offset()
 
-    def settings(self, straight_speed=None, straight_acceleration=None, turn_rate=None, turn_acceleration=None):
+    @staticmethod
+    def _accel_pair(v):
+        if isinstance(v, (tuple, list)):
+            if len(v) != 2:
+                raise ValueError("settings: la aceleracion es un numero o dos (arrancar, frenar)")
+            return abs(v[0]), abs(v[1])
+        return abs(v), abs(v)
+
+    def _straight_accel(self, direction):
+        """(arrancar, frenar) en mm/s2 para ir hacia adelante (direction >= 0) o hacia atras."""
+        if direction < 0 and self._rev is not None:
+            return self._rev
+        return self._settings[1], self._decel[0]
+
+    def settings(self, straight_speed=None, straight_acceleration=None, turn_rate=None, turn_acceleration=None,
+                 reverse_acceleration=None):
+        """Como en Pybricks, cada aceleracion puede ser un numero (arrancar y frenar igual) o dos:
+        straight_acceleration=(1750, 800) arranca a 1750 mm/s2 y frena a 800.
+        reverse_acceleration: valores propios para ir hacia atras; la base los usa sola. Si despues se
+        pone straight_acceleration sin reverse_acceleration, vuelve a valer para los dos sentidos."""
+        if reverse_acceleration is not None:
+            reverse_acceleration = self._accel_pair(reverse_acceleration)
         vals = [straight_speed, straight_acceleration, turn_rate, turn_acceleration]
-        if all(v is None for v in vals):
-            return tuple(self._settings)
+        s, dec = self._settings, self._decel
+        if reverse_acceleration is None and all(v is None for v in vals):
+            return (s[0], s[1] if s[1] == dec[0] else (s[1], dec[0]),
+                    s[2], s[3] if s[3] == dec[1] else (s[3], dec[1]))
         for i, v in enumerate(vals):
-            if v is not None:
-                self._settings[i] = abs(v)
+            if v is None:
+                continue
+            if i == 1 or i == 3:
+                s[i], dec[i // 2] = self._accel_pair(v)
+                if i == 1:
+                    self._rev = None
+            else:
+                s[i] = abs(v)
+        if reverse_acceleration is not None:
+            self._rev = reverse_acceleration
 
     def use_gyro(self, use_gyro):
         # el angulo sigue siendo continuo al cambiar de modo
@@ -1059,12 +1126,16 @@ class DriveBase:
         vd = min(s[0], self._max_mm_s())
         cands_v = []
         cands_a = []
+        cands_d = []
         if abs(D) > 1e-6:
             cands_v.append(vd / abs(D))
-            cands_a.append(s[1] / abs(D))
+            a, d = self._straight_accel(D)
+            cands_a.append(a / abs(D))
+            cands_d.append(d / abs(D))
         if abs(H) > 1e-6:
             cands_v.append(s[2] / abs(H))
             cands_a.append(s[3] / abs(H))
+            cands_d.append(self._decel[1] / abs(H))
         self._D, self._H = D, H
         self._d0, self._h0 = self._d_ref, self._h_ref
         self._then = then
@@ -1082,7 +1153,7 @@ class DriveBase:
         else:
             v0 = self._vh_ref / H
         v_end = vmax if then == Stop.NONE else 0.0
-        self._traj = _Trajectory(0.0, 1.0, max(v0, 0.0), vmax, acc, v_end)
+        self._traj = _Trajectory(0.0, 1.0, max(v0, 0.0), vmax, acc, v_end, min(cands_d))
         self._done = False
 
     async def _wait_done(self):
@@ -1133,31 +1204,69 @@ class DriveBase:
             return self._h_ref - self._h_off
         return self.angle()
 
+    async def follow_line(self, left, right, distance, speed=None, gain=0.8, then=Stop.HOLD, deadband=8):
+        """Sigue una linea con dos sensores (uno a cada lado de ella) hasta recorrer `distance` mm.
+
+        gain: grados/s de giro por cada punto de diferencia entre los dos sensores. Si el robot se mueve en
+        zigzag, baja la ganancia o la velocidad; si se sale en las curvas, sube la ganancia. Con sensores
+        distintos, calibralos (LightSensor(..., black=, white=)) para que lean igual sobre el mismo suelo.
+        deadband: un sensor que ve menos de esos puntos de negro (0 a 100) se toma como blanco puro. Asi manda
+        el sensor que de verdad ve la linea, y una diferencia minima entre los dos sensores no tuerce al robot."""
+        v = abs(self._settings[0] if speed is None else speed)
+        d0 = self.distance()
+        try:
+            dec = self._straight_accel(distance)[1] or 1.0
+            frenar = 0.0 if then == Stop.NONE else 1.0       # con Stop.NONE no se frena: el siguiente tramo sigue
+            while abs(self.distance() - d0) + frenar * (abs(self._speed_d) * FOLLOW_LAG + self._speed_d * self._speed_d / (2.0 * dec)) < abs(distance):   # frena a tiempo
+                dl = 100.0 - left.reflection()          # 0 = blanco ... 100 = negro
+                dr = 100.0 - right.reflection()
+                if dl < deadband:
+                    dl = 0.0
+                if dr < deadband:
+                    dr = 0.0
+                self.drive(v if distance >= 0 else -v, gain * (dr - dl))   # la linea a la derecha: girar a la derecha
+                await _sleep_ms(LOOP_MS)
+            if then == Stop.NONE:
+                return
+            self.drive(0, 0)
+            t0 = _now()
+            while (abs(self._speed_d) > 20 or abs(self._speed_h) > 15) and _diff(_now(), t0) < 1500:
+                await _sleep_ms(LOOP_MS)
+            self._set_mode_stop(then if then in (Stop.BRAKE, Stop.COAST, Stop.COAST_SMART) else Stop.HOLD)
+        except asyncio.CancelledError:
+            self.stop()
+            raise
+
     async def move_by(self, dx, dy, then=Stop.HOLD):
         heading = -math.degrees(math.atan2(dy, dx))      # eje Y a la izquierda; giro a la derecha positivo
         await self.turn(heading, then=Stop.HOLD, absolute=True)
         await self.straight(math.sqrt(dx * dx + dy * dy), then=then)
 
     # ---- bucle de control ----
-    def _update(self, now, dt):
-        # medir velocidades
+    def _update(self, now, dt, dt_real=None):
+        # dt: paso del control (limitado a LOOP_MS tras una pausa). dt_real: tiempo que paso de verdad.
+        # Las velocidades se miden con el tiempo real: tras una pausa de ~150 ms (limpieza de memoria)
+        # dividir el giro de esa pausa por 10 ms daba una velocidad 15 veces mayor, y la correccion del
+        # atraso del gyro movia las ruedas varios grados de golpe: el giro frenaba en seco y seguia (medido).
+        if dt_real is None:
+            dt_real = dt
         d = self._enc_d()
         h = self.angle()
         if hasattr(self, "_last_d"):
-            if dt > 0:
-                self._speed_d = 0.6 * self._speed_d + 0.4 * (d - self._last_d) / dt
-                self._speed_h = 0.6 * self._speed_h + 0.4 * (h - self._last_h) / dt
+            if dt_real > 0:
+                self._speed_d = 0.6 * self._speed_d + 0.4 * (d - self._last_d) / dt_real
+                self._speed_h = 0.6 * self._speed_h + 0.4 * (h - self._last_h) / dt_real
         self._last_d, self._last_h = d, h
-        if self._gyro and dt > 0:
+        if self._gyro and dt_real > 0:
             # El giroscopio llega unos ms tarde (filtro del sensor + lectura cada ~5 ms): girando a 170
             # grados/s, el rumbo del giroscopio va ~1 grado por detras. Usado sin mas para corregir las
             # ruedas, el robot se pasaba ~1,5 grados al final del giro y luego volvia (medido). Se
             # descuenta ese atraso: velocidad de giro de los encoders x GYRO_LAG.
             eh = self._enc_h()
-            rate = (eh - self._last_eh) / dt if self._last_eh is not None else 0.0
+            rate = (eh - self._last_eh) / dt_real if self._last_eh is not None else 0.0
             self._last_eh = eh
             target = self._raw_offset() - rate * GYRO_LAG
-            self._off_f += (target - self._off_f) * min(1.0, dt / 0.05)
+            self._off_f += (target - self._off_f) * min(1.0, dt_real / 0.05)
         if not self._active:
             return
         s = self._settings
@@ -1193,10 +1302,18 @@ class DriveBase:
                 else:
                     # la trayectoria termino pero las ruedas no estan en su sitio: ajuste final
                     self._settling = settle
+                    # Esperarlo hacia una pausa de 0,12-0,2 s entre rectas (medido). Si ya casi llego, el
+                    # programa sigue. Un movimiento nuevo parte del final calculado, no del medido, asi que
+                    # el error no se acumula; si no hay otro, el ajuste final continua.
+                    # Los giros si lo esperan: tardan 0,01-0,05 s (medido) y 5 grados de rueda son 2 de rumbo.
+                    if settle and self._then == Stop.HOLD and abs(self._H) < 1e-6 and self._wheels_near() and not _collect_pending():
+                        self._done = True
         else:
             self._settling = False
-            step_d = s[1] * dt
-            step_h = s[3] * dt
+            # frenar = ir hacia una velocidad menor (o hacia 0)
+            a, d = self._straight_accel(self._vd_ref or self._vd_target)
+            step_d = (d if abs(self._vd_target) < abs(self._vd_ref) else a) * dt
+            step_h = (self._decel[1] if abs(self._vh_target) < abs(self._vh_ref) else s[3]) * dt
             self._vd_ref += _clamp(self._vd_target - self._vd_ref, -step_d, step_d)
             self._vh_ref += _clamp(self._vh_target - self._vh_ref, -step_h, step_h)
             self._d_ref += self._vd_ref * dt
@@ -1227,6 +1344,13 @@ class DriveBase:
         """Las dos ruedas paradas y a menos de SETTLE_TOL grados de su sitio."""
         for m in (self.left, self.right):
             if abs(m._x_ref - m.angle()) > SETTLE_TOL or abs(m._speed) >= 40:
+                return False
+        return True
+
+    def _wheels_near(self):
+        """Las dos ruedas casi en su sitio y casi paradas: se puede empezar el movimiento siguiente."""
+        for m in (self.left, self.right):
+            if abs(m._x_ref - m.angle()) > CHAIN_TOL or abs(m._speed) > CHAIN_SPEED:
                 return False
         return True
 
@@ -1263,8 +1387,11 @@ class DriveBase:
         # Correccion de rumbo con el giroscopio mientras se mueve. Corregir solo con la posicion de cada
         # rueda es muy debil: 0,5 grados de rumbo son ~1,4 grados de rueda, ~2 % de esfuerzo, y el robot
         # iba torcido ~0,5 grados en cada recta (medido: ~1 mm de lado por recta, 20 mm en 20 rectas).
+        # Solo en rectas (el movimiento no cambia el rumbo). En los giros el robot va un poco atrasado al
+        # acelerar y adelantado al frenar; la integral juntaba ese atraso, empujaba de mas a mitad de giro
+        # y luego frenaba de golpe: el robot se paraba antes del final y volvia a girar (medido en el XRP).
         hc = 0.0
-        if self._gyro and self._traj is not None and not self._settling and HEADING_KP:
+        if self._gyro and self._traj is not None and not self._settling and HEADING_KP and abs(self._H) < 1e-6:
             err = self._h_ref - self._h_off - self.angle()
             self._h_int = _clamp(self._h_int + err * dt, -HEADING_I_MAX / max(HEADING_KI, 1e-6),
                                  HEADING_I_MAX / max(HEADING_KI, 1e-6))
@@ -1291,6 +1418,211 @@ class DriveBase:
 # ---------------------------------------------------------------------------
 
 
+_SERVOS = []
+
+
+class Servo:
+    """Servo del XRP (puertos S1-S4). No mide su posicion: angle() es el ultimo angulo enviado.
+
+        arm = Servo(Port.S1)
+        await arm.run_target(180, 90)                  # ir a 90 grados a 180 grados/s y quedarse ahi
+        await arm.run_angle(90, -30, then=Stop.COAST)  # bajar 30 grados y soltarlo
+        arm.run(60)                                    # subir despacio hasta que se pida parar
+        arm.hold()                                     # parar y quedarse quieto haciendo fuerza
+        arm.stop()                                     # soltar (sin fuerza)
+
+    Como en Motor, los movimientos aceptan then= y wait=:
+      Stop.HOLD / Stop.BRAKE / Stop.NONE: al llegar sigue haciendo fuerza en ese angulo (un servo no
+          tiene freno pasivo; BRAKE y NONE hacen lo mismo que HOLD).
+      Stop.COAST: al llegar lo suelta.
+    Los angulos van de 0 a 200 grados (lo que permite XRPLib: pulso de 0,5 a 2,5 ms). Muchos servos
+    giran solo 180: prueba los extremos con cuidado."""
+
+    MIN = 0.0
+    MAX = 200.0
+    CENTER = 90.0
+
+    def __init__(self, port=Port.S1):
+        # Port.A-D son numeros (motores); los servos usan Port.S1-S4
+        if port not in (Port.S1, Port.S2, Port.S3, Port.S4):
+            raise ValueError("Servo: usa Port.S1, Port.S2, Port.S3 o Port.S4")
+        self.port = int(port[1:])
+        self._angle = None          # ultimo angulo enviado (None: no se sabe donde esta)
+        self._task = None
+        self._speed = 0.0
+        self._free = True           # True: sin pulso (suelto)
+        self._gen = 0               # cambia con cada orden nueva: corta el movimiento que esperaba
+        _SERVOS.append(self)
+
+    # --- estado ---------------------------------------------------------------
+    def angle(self):
+        """Ultimo angulo enviado (None si aun no se ha movido ni se uso reset_angle)."""
+        return self._angle
+
+    def speed(self):
+        """Velocidad con que se esta moviendo ahora (grados/s, 0 si esta quieto)."""
+        return self._speed
+
+    def done(self):
+        return self._task is None
+
+    def reset_angle(self, angle=None):
+        """Le dice a la libreria donde esta el servo, sin moverlo, para que el primer movimiento sea
+        suave en vez de un salto. Sin argumento usa la posicion actual conocida."""
+        if angle is not None:
+            self._angle = _clamp(angle, self.MIN, self.MAX)
+
+    # --- interno --------------------------------------------------------------
+    def _send(self, a):
+        a = _clamp(a, self.MIN, self.MAX)
+        self._angle = a
+        self._free = False
+        _hw().servo_angle(self.port, a)
+
+    def _release(self):
+        self._free = True
+        _hw().servo_angle(self.port, None)
+
+    def _cancel(self):
+        t = self._task
+        self._task = None
+        self._speed = 0.0
+        self._gen += 1
+        if t is not None and t is not _current_task():
+            try:
+                t.cancel()
+            except Exception:
+                pass
+
+    def _apply_then(self, then):
+        if then in (Stop.COAST, Stop.COAST_SMART):
+            self._release()
+
+    async def _start_pos(self):
+        """Si no se sabe donde esta, lo lleva al centro de golpe y espera (no se puede medir)."""
+        if self._angle is None:
+            self._send(self.CENTER)
+            await _sleep_ms(SERVO_FIRST_MS)
+
+    async def _ramp(self, speed, target):
+        """Lleva el servo hasta target a 'speed' grados/s (0: de golpe, esperando lo que tarda)."""
+        target = _clamp(target, self.MIN, self.MAX)
+        g = self._gen
+        if not speed or self._angle is None:
+            # sin velocidad, o primera vez (no se sabe donde esta el servo): ir directo y esperar lo
+            # que tarda un servo comun en llegar (no lo puede medir)
+            prev = self._angle
+            self._speed = SERVO_SPEED if prev is None or target >= prev else -SERVO_SPEED
+            self._send(target)
+            ms = SERVO_FIRST_MS if prev is None else abs(target - prev) * 1000.0 / SERVO_SPEED
+            await _sleep_ms(int(ms))
+            return
+        speed = abs(speed)
+        start = self._angle
+        if self._free:
+            self._send(start)       # estaba suelto: volver a sujetarlo donde se quedo
+        T = abs(target - start) / speed
+        self._speed = speed if target >= start else -speed
+        t0 = _now()
+        while True:
+            if self._gen != g:
+                return                   # otra orden (hold, stop, otro movimiento) lo corto
+            t = _diff(_now(), t0) / 1000.0
+            if t >= T:
+                break
+            self._send(start + (target - start) * t / T)
+            await _sleep_ms(20)          # el servo recibe un pulso cada 20 ms
+        if self._gen == g:
+            self._send(target)
+
+    async def _run_task(self, coro, then):
+        g = self._gen
+        try:
+            await coro
+            if self._gen == g:
+                self._apply_then(then)
+        finally:
+            if self._task is _current_task() or self._task is None:
+                self._task = None
+                self._speed = 0.0
+
+    async def _go(self, coro, then, wait):
+        self._cancel()
+        if wait:
+            g = self._gen
+            try:
+                await coro
+                if self._gen == g:
+                    self._apply_then(then)
+            finally:
+                if self._gen == g:
+                    self._speed = 0.0
+        else:
+            self._task = asyncio.create_task(self._run_task(coro, then))
+
+    # --- movimientos (como Motor) ----------------------------------------------
+    async def run_target(self, speed, target_angle, then=Stop.HOLD, wait=True):
+        """Va al angulo a 'speed' grados/s (0: de golpe). Con wait=False el programa sigue."""
+        await self._go(self._ramp(speed, target_angle), then, wait)
+
+    async def run_angle(self, speed, rotation_angle, then=Stop.HOLD, wait=True):
+        """Gira 'rotation_angle' grados desde el ultimo angulo enviado (el signo da el sentido)."""
+        base = self.CENTER if self._angle is None else self._angle
+        await self.run_target(speed, base + rotation_angle, then, wait)
+
+    async def run_time(self, speed, time, then=Stop.HOLD, wait=True):
+        """Se mueve a 'speed' grados/s (con signo) durante 'time' ms. Si llega al limite se queda ahi
+        hasta que pase el tiempo."""
+        async def _timed():
+            g = self._gen
+            await self._start_pos()
+            t0 = _now()
+            await self._ramp(speed, self._angle + speed * time / 1000.0)
+            left = time - _diff(_now(), t0)
+            if left > 0 and self._gen == g:
+                self._speed = 0.0
+                await _sleep_ms(int(left))
+        await self._go(_timed(), then, wait)
+
+    def run(self, speed):
+        """Empieza a moverse a 'speed' grados/s (con signo) y el programa sigue. Para al llegar al
+        limite (0 o 200) o con hold(), brake(), stop() u otro movimiento."""
+        async def _forever():
+            await self._start_pos()
+            await self._ramp(speed, self.MAX if speed > 0 else self.MIN)
+        self._cancel()
+        if speed:
+            self._task = asyncio.create_task(self._run_task(_forever(), Stop.HOLD))
+            self._speed = float(speed)
+
+    def track_target(self, target_angle):
+        """Salta al angulo al instante, sin esperar (para seguir un valor que cambia en un bucle)."""
+        self._cancel()
+        self._send(target_angle)
+
+    def hold(self):
+        """Para y se queda haciendo fuerza en el angulo actual."""
+        self._cancel()
+        if self._angle is not None:
+            self._send(self._angle)
+
+    def brake(self):
+        """Igual que hold(): un servo no tiene freno pasivo."""
+        self.hold()
+
+    def stop(self):
+        """Suelta el servo: deja de hacer fuerza."""
+        self._cancel()
+        self._release()
+
+
+def _current_task():
+    try:
+        return asyncio.current_task()
+    except Exception:
+        return None
+
+
 class UltrasonicSensor:
     def __init__(self, port=None):
         self.port = port
@@ -1300,13 +1632,35 @@ class UltrasonicSensor:
 
 
 class LightSensor:
-    """Sensor de linea (reflectancia) del XRP. reflection(): 0 negro .. 100 blanco."""
+    """Sensor de linea (reflectancia) del XRP: el izquierdo y el derecho de la placa (no hay central).
 
-    def __init__(self, side=Side.LEFT):
+        izquierdo = LightSensor(Side.LEFT, black=14, white=87)
+        izquierdo.reflection()      # 0 = negro ... 100 = blanco
+
+    black y white son lo que lee ESE sensor sobre tu negro y sobre tu blanco (examples/calibrar_sensor_linea.py
+    los mide). La lectura se reparte entre los dos: asi 0 es tu linea y 100 tu suelo aunque cada sensor, o cada
+    lona, lea distinto. Sin ellos (0 y 100) devuelve la lectura sin corregir."""
+
+    def __init__(self, side=Side.LEFT, black=0, white=100):
+        if side not in (Side.LEFT, Side.RIGHT):
+            raise ValueError("LightSensor: el XRP tiene sensor izquierdo y derecho (Side.LEFT, Side.RIGHT)")
         self.side = side
+        self.calibrate(black, white)
+
+    def calibrate(self, black=0, white=100):
+        """Lo que lee el sensor sobre negro y sobre blanco (sin corregir). Hacen falta al menos 5 puntos de diferencia."""
+        if abs(white - black) < 5:
+            raise ValueError("LightSensor: black y white casi iguales (%s y %s): mide otra vez" % (black, white))
+        self._black = float(black)
+        self._white = float(white)
+
+    def raw(self):
+        """Lectura sin corregir, de 0 (negro) a 100 (blanco)."""
+        return _hw().reflection(self.side)
 
     def reflection(self):
-        return _hw().reflection(self.side)
+        x = (self.raw() - self._black) / (self._white - self._black) * 100.0
+        return 0.0 if x < 0 else 100.0 if x > 100 else x
 
 
 _IMUS = []
@@ -1325,6 +1679,14 @@ class _IMU:
     def reset_heading(self, angle=0):
         self._used = True
         self._off = HEADING_SIGN * GYRO_SCALE * _hw().imu_yaw() - angle
+
+    def set_scale(self, factor):
+        """Corrige la escala del giroscopio (cambia GYRO_SCALE). Va al principio, antes de moverse:
+        a mitad de programa el rumbo saltaria."""
+        global GYRO_SCALE
+        if not 0.8 <= factor <= 1.2:
+            raise ValueError("gyro scale: pon un factor cercano a 1 (por ejemplo 0.9955)")
+        GYRO_SCALE = factor
 
 
 _BTN_HOLD = [0]     # > 0: el programa esta usando el boton (wait_for_press), no debe detenerlo
@@ -1437,15 +1799,63 @@ class StopWatch:
 
 
 GC_IN_WAIT_MS = 150     # en un wait() de al menos esto, con nada en movimiento, se libera la memoria ahi (0 = no)
+GC_BETWEEN_MOVES = True  # liberar la memoria tambien entre un movimiento y otro, con el robot parado
 
 
 def _all_still():
     for db in _DRIVEBASES:
         if db._traj is not None or db._settling:
             return False
+        if db._vd_target or db._vh_target or abs(db._speed_d) > 30 or abs(db._speed_h) > 20:
+            return False                # drive() en marcha, o todavia frenando
     for m in _MOTORS:
-        if m._traj is not None:
+        if m._traj is not None or m._mode == "duty" or abs(m._speed) >= 40:
             return False
+        if m._mode == "track" and (abs(m._v_ref) > 1 or m._speed_target):
+            return False                # run() en marcha
+    for sv in _SERVOS:
+        if sv._task is not None or sv._speed:
+            return False
+    return True
+
+
+_GC = [0, 0]        # ms de la ultima limpieza de memoria; cada cuantos ms conviene otra (0 = sin calcular)
+
+
+def _collect():
+    _gc.collect()
+    _GC[0] = _now()
+
+
+def _collect_start():
+    """Limpia la memoria al empezar y calcula cada cuanto repetirlo: el control gasta ~450 KB por segundo
+    (medido), asi que con 8 MB se llena en ~19 s. Se limpia a la mitad, cada 9 s como maximo."""
+    _collect()
+    free = getattr(_gc, "mem_free", None)     # no existe en el ordenador
+    _GC[1] = min(9000, free() // 900) if free else 9000
+
+
+def _collect_pending():
+    """Toca limpiar la memoria: el movimiento que termina espera a quedar quieto, para hacerlo ahi. Con poca
+    memoria (placas sin PSRAM) la limpieza es corta y muy seguida: no vale la pena esperar por ella."""
+    return GC_BETWEEN_MOVES and _GC[1] >= 2000 and _diff(_now(), _GC[0]) >= _GC[1]
+
+
+async def _finish_moves():
+    """Al acabar el programa, deja terminar el ajuste final del ultimo movimiento (SETTLE_TIME como mucho)."""
+    t0 = _now()
+    while any(db._done and db._traj is not None for db in _DRIVEBASES) and _diff(_now(), t0) < 1000:
+        await _sleep_ms(LOOP_MS)
+
+
+def _collect_if_still():
+    """La llama el control al final de cada vuelta. Sin esto, un programa de movimientos seguidos (sin
+    wait) llenaba la memoria y la limpieza automatica lo congelaba ~185 ms a mitad de un movimiento: las
+    ruedas quedaban 40 grados corridas y el control las corregia de golpe (medido). Entre dos
+    movimientos el robot esta parado y esa pausa no hace nada."""
+    if not GC_BETWEEN_MOVES or not _GC[1] or _diff(_now(), _GC[0]) < _GC[1] or not _all_still():
+        return False
+    _collect()
     return True
 
 
@@ -1455,7 +1865,7 @@ async def wait(time):
     # espera con el robot quieto, evita casi siempre que pase en movimiento. La espera dura lo mismo.
     if GC_IN_WAIT_MS and time >= GC_IN_WAIT_MS and _all_still():
         t = _now()
-        _gc.collect()
+        _collect()
         time -= _diff(_now(), t)
     await _sleep_ms(max(0, time))
 
@@ -1513,6 +1923,11 @@ def stop_program():
 
 
 def _stop_everything():
+    for sv in _SERVOS:
+        try:
+            sv.stop()
+        except Exception:
+            pass
     for db in _DRIVEBASES:
         db._release_motors()
     for m in _MOTORS:
@@ -1556,6 +1971,7 @@ async def _control_loop():
     last = _now()
     last_us = us() if us else 0
     calc_ms = 0
+    cleaned = False
     while True:
         # ritmo fijo: descuenta lo que tardo el calculo. En un XRP real el calculo tarda 8-10 ms, y
         # esperar LOOP_MS completos hacia vueltas de ~19 ms: el giro iba a pasos (medido)
@@ -1576,7 +1992,7 @@ async def _control_loop():
             # la misma potencia, asi que el robot siguio avanzando: las trayectorias siguen con el
             # tiempo real (antes se pausaban, y el robot, que ya estaba mas adelante, retrocedia hasta
             # la referencia: el "giro al lado contrario"). Solo se limita el dt del control.
-            if len(LATE_LOG) < 60:
+            if len(LATE_LOG) < 60 and not cleaned:
                 LATE_LOG.append((now, int(dt * 1000), _late_phase()))
             dt = LOOP_MS / 1000.0
         try:
@@ -1586,7 +2002,7 @@ async def _control_loop():
             for m in _MOTORS:
                 m._measure(now, dt_m)
             for db in _DRIVEBASES:
-                db._update(now, dt)
+                db._update(now, dt, dt_m)
             for m in _MOTORS:
                 if m._mode != "external":
                     m._update(now, dt, False)
@@ -1598,6 +2014,9 @@ async def _control_loop():
                 _CTL_LOG.append(tuple(row))
             if us:
                 calc_ms = _diff(us(), t_us) // 1000
+            cleaned = _collect_if_still()
+            if cleaned:
+                calc_ms = LOOP_MS
         except Exception as e:
             # un error aqui no debe matar el control (los movimientos se quedarian esperando para siempre)
             if _CTL_ERRORS[0] < 3:
@@ -1629,13 +2048,16 @@ def run_task(coro):
 
     _BTN_HOLD[0] = 0
     _refresh_voltage()
+    _collect_start()
 
     async def _main():
         ctl = asyncio.create_task(_control_loop())
         main_task = asyncio.create_task(coro)
         btn = asyncio.create_task(_stop_button_watch(main_task))
         try:
-            return await main_task
+            result = await main_task
+            await _finish_moves()
+            return result
         except asyncio.CancelledError:
             return None
         finally:
@@ -1673,7 +2095,7 @@ def _reset_for_new_run():
             imu.reset_heading(0)
 
 
-def run_with_button(main, led=True, verbose=True):
+def run_with_button(main, led=True, verbose=True, repeat=False):
     """Programa controlado con el boton del XRP (es lo que usan los bloques por defecto).
 
         run_with_button(main)       # main es la funcion async, SIN parentesis
@@ -1681,12 +2103,12 @@ def run_with_button(main, led=True, verbose=True):
     - Pulsa el boton para EMPEZAR el programa.
     - Pulsalo otra vez para DETENERLO (los motores quedan sueltos).
     - Pulsalo de nuevo para ejecutar el programa OTRA VEZ, desde el principio.
-    - Tambien vuelve a esperar el boton cuando el programa termina solo.
+    - Cuando el programa termina solo (o con un error), run_with_button termina y el editor vuelve a
+      mostrar RUN. Con repeat=True vuelve a esperar el boton, como antes.
     Mientras espera, el LED de la placa queda encendido. Cada vez que empieza, la distancia y el
     angulo de las bases de traccion y el rumbo del giroscopio vuelven a 0; los angulos de los motores
     y las variables globales no se reinician.
-    Un error en el programa se imprime y vuelve a esperar el boton. 'stop program' (SystemExit)
-    termina todo.
+    Un error en el programa se imprime. 'stop program' (SystemExit) termina todo.
     verbose=True imprime en el Shell que esta esperando, que empezo y que se detuvo."""
 
     def say(text):
@@ -1714,10 +2136,14 @@ def run_with_button(main, led=True, verbose=True):
                 btn = None
                 try:
                     _reset_for_new_run()
+                    _collect_start()
                     main_task = asyncio.create_task(main())
                     btn = asyncio.create_task(_stop_button_watch(main_task, stopped))
                     await main_task
+                    await _finish_moves()
                     say("El programa termino.")
+                    if not repeat:
+                        return
                 except asyncio.CancelledError:
                     if not stopped:
                         raise                 # cancelado desde fuera: terminar
@@ -1726,6 +2152,8 @@ def run_with_button(main, led=True, verbose=True):
                     raise
                 except Exception as e:
                     _print_error(e)
+                    if not repeat:
+                        return
                 finally:
                     if btn is not None:
                         btn.cancel()

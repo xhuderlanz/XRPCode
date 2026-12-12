@@ -29,14 +29,14 @@ DETALLE = 0          # giros (de cada lado) con el detalle cada ~40 ms (registra
 MUESTREO = 20        # ms entre medidas
 LIMITE = 4000        # ms: si un giro tarda mas, se da por colgado
 VEL_GIRO = 170       # grados/s
-RUEDA = 56.8         # mm, diametro efectivo (medido con 1000 mm)
+RUEDA = 61.5         # mm, diametro efectivo (medido con 1000 mm)
 EJE = 157            # mm, separacion efectiva de las ruedas
 
 hub = XRPHub()
 left_motor = Motor(Port.A, Direction.CLOCKWISE)
 right_motor = Motor(Port.B, Direction.CLOCKWISE)
-left_motor.set_encoder(2340, True)
-right_motor.set_encoder(2340, True)
+left_motor.set_encoder(2535, True)
+right_motor.set_encoder(2535, True)
 drive_base = DriveBase(left_motor, right_motor, RUEDA, EJE)
 
 resumen = []

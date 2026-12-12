@@ -8,7 +8,7 @@ import time
 # para a mitad del giro o si el esfuerzo cambia de signo (va a tirones).
 # Pon el robot en el suelo con espacio para girar y pulsa el boton del XRP.
 
-RUEDA = 56.8
+RUEDA = 61.5
 EJE = 157
 VEL_GIRO = 170
 GIROS = 3
@@ -25,8 +25,8 @@ FIJO = [False]
 hub = XRPHub()
 left_motor = Motor(Port.A, Direction.CLOCKWISE)
 right_motor = Motor(Port.B, Direction.CLOCKWISE)
-left_motor.set_encoder(2340, True)
-right_motor.set_encoder(2340, True)
+left_motor.set_encoder(2535, True)
+right_motor.set_encoder(2535, True)
 drive_base = DriveBase(left_motor, right_motor, RUEDA, EJE)
 
 REG = []          # (t_ms desde el inicio del giro, dt_us, ang_izq, esf_izq, ang_der, esf_der, rumbo, rumbo_pedido, dur_us)

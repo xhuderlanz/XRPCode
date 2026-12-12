@@ -111,6 +111,71 @@ arm.control.limits(speed=800, acceleration=2000, torque=60)
 
 > **Importante**: el **1000 °/s es una estimación**, no una medida de tu motor. Si es mayor que la velocidad real, los movimientos no alcanzan la velocidad pedida y el control pierde precisión. Mídelo con `await motor.calibrate()` (ver [Calibrar el robot](#/calibrar)).
 
+## Servos
+
+Los servos van en los conectores **S1 a S4** del XRP (la versión beta solo trae S1 y S2), no en los de motor. Decláralo en `set up`:
+
+@block pyb_setup_servo
+
+```python
+garra = Servo(Port.S1)
+```
+
+### Mover un servo
+
+Los bloques de servo funcionan como los de motor: `towards`, `by`, `forever` y `for`, con `then`.
+
+@block pyb_servo_run target
+
+@block pyb_servo_run angle
+
+@block pyb_servo_run forever
+
+@block pyb_servo_run time
+
+```python
+await garra.run_target(180, 90)                    # ir a 90° a 180 °/s y quedarse ahí
+await garra.run_angle(180, -30, then=Stop.COAST)   # bajar 30° y soltarlo
+garra.run(60)                                      # moverse a 60 °/s; el programa sigue
+await garra.run_time(-90, 500)                     # bajar a 90 °/s durante medio segundo
+await garra.run_target(0, 0)                       # 0 °/s: salta de golpe
+```
+
+- `towards` va **hasta** ese ángulo; `by` gira ese ángulo desde el último que se envió (negativo: hacia el otro lado).
+- `forever` (`run`) se sigue moviendo **sin esperar** hasta llegar al límite (0 o 200°), o hasta un bloque `stop` u otro movimiento.
+- `for` (`run_time`) se mueve durante ese tiempo. Si llega al límite antes, se queda ahí hasta que pase el tiempo.
+- `then`:
+  - **hold** o **brake**: al llegar se queda haciendo fuerza en ese ángulo. Un servo no tiene freno pasivo, así que los dos hacen lo mismo.
+  - **coast**: al llegar lo suelta.
+  - **continue**: igual que hold.
+- Los ángulos van de **0 a 200°**. Muchos servos giran solo hasta 180: prueba los extremos con cuidado, porque un servo que empuja contra su tope se calienta.
+- Con una velocidad, el servo se mueve suave, en pasos de 20 ms. Con **0 °/s** salta de golpe, y el bloque espera lo que tarda un servo común en llegar (unos 400 °/s).
+- El **primer** movimiento de cada servo salta, porque el servo no avisa dónde está, y espera medio segundo. `by`, `forever` y `for` lo llevan primero a 90°. Para evitar ese salto usa `it is now at` (abajo).
+
+> **Cuidado**: un servo **no mide su posición**. `angle()` devuelve el último ángulo enviado, no dónde está de verdad. Si algo lo bloquea, el programa no se entera.
+
+### Parar, sujetar y soltar
+
+@block pyb_servo_stop
+
+@block pyb_servo_track
+
+@block pyb_servo_reset_angle
+
+@block pyb_servo_angle
+
+```python
+garra.hold()            # parar y quedarse haciendo fuerza (brake() hace lo mismo)
+garra.stop()            # soltarlo: deja de hacer fuerza (coast)
+garra.track_target(45)  # saltar a 45° al instante, sin esperar (para un bucle)
+garra.reset_angle(90)   # "ahora está en 90°": no lo mueve; el siguiente movimiento sale suave
+garra.angle()           # último ángulo enviado
+garra.speed()           # °/s con que se mueve ahora (0 si está quieto)
+garra.done()            # True si ya terminó de moverse
+```
+
+Al terminar o detener el programa, los servos quedan **sueltos**, como los motores. Con [multitask](#/wait-multitask) puedes mover un servo mientras el robot avanza. En Python también sirve `wait=False`. Un `hold` o `stop` desde otra tarea corta el movimiento que se estaba esperando.
+
 ## Solo en Python
 
 ```python

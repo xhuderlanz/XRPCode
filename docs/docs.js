@@ -32,6 +32,7 @@
         ["Referencia", [
             ["api", "Referencia de Python"],
             ["calibrar", "Calibrar el robot"],
+            ["precision", "Por qué se desviaba el robot"],
             ["diferencias", "Diferencias con Pybricks y XRPLib"],
             ["simulacion", "Simulación y pruebas"],
             ["problemas", "Solución de problemas"],

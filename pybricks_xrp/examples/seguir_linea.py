@@ -5,7 +5,7 @@ hub = XRPHub()
 left_motor = Motor(Port.A, Direction.CLOCKWISE)
 right_motor = Motor(Port.B, Direction.CLOCKWISE)
 drive_base = DriveBase(left_motor, right_motor, 60, 155)
-sensor_izquierdo = LightSensor(Side.LEFT)
+sensor_izquierdo = LightSensor(Side.LEFT)       # pon black= y white= con calibrar_sensor_linea.py
 sensor_derecho = LightSensor(Side.RIGHT)
 reloj = StopWatch()
 

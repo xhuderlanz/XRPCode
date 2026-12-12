@@ -31,17 +31,37 @@ arm = Motor(Port.C, Direction.CLOCKWISE)
 @block pyb_setup_encoder
 
 ```python
-right_motor.set_encoder(2340, True)    # 2340 cuentas por vuelta, encoder invertido
+right_motor.set_encoder(2535, True)    # 2535 cuentas por vuelta, encoder invertido
 ```
 
 Solo para motores que **no son los del XRP** (por ejemplo, un TT de Yahboom). Va en `set up`, **después** del bloque del motor al que se refiere. Los motores del XRP no lo necesitan (585 cuentas por vuelta).
 
 | Opción | Significado |
 |---|---|
-| `counts/turn` | Cuentas del encoder por vuelta del eje de salida (se mide con `probar_encoder.py`; Yahboom: 2340) |
+| `counts/turn` | Cuentas del encoder por vuelta del eje de salida (se mide con `probar_encoder.py`; Yahboom: unas 2535 medidas, aunque la ficha da 2340) |
 | `counts up` / `counts down (reversed)` | Elige `counts down` si, con potencia positiva, las cuentas **bajan** (el programa de prueba dice `REVERSA`) |
 
 Si después de esto el robot avanza **hacia atrás**, cambia `with forward` del motor a `counterclockwise`. Más en [El robot XRP](#/hardware/otros-motores-por-ejemplo-tt-con-encoder).
+
+### Aceleración hacia adelante y hacia atrás
+
+@block pyb_setup_drive_accel
+
+```python
+drive_base.settings(straight_acceleration=(800, 800), reverse_acceleration=(800, 800))
+```
+
+El robot usa solo los valores que tocan según el sentido. Va en `set up`, **después** del bloque de la base. Por qué y cuándo usarlo: [Base de tracción](#/drivebase/arrancar-y-frenar-por-separado).
+
+### Factor del giroscopio
+
+@block pyb_setup_gyro_scale
+
+```python
+hub.imu.set_scale(0.9955)    # 1 = sin corregir
+```
+
+Corrige el giroscopio cuando el robot se queda corto (factor menor que 1) o se pasa (mayor que 1) al girar. Va en `set up`. Cómo medirlo: [Calibrar el robot](#/calibrar).
 
 ### Base de tracción
 
@@ -72,17 +92,19 @@ distancia = UltrasonicSensor()
 @block pyb_setup_light
 
 ```python
-sensor_izquierdo = LightSensor(Side.LEFT)
+sensor_izquierdo = LightSensor(Side.LEFT, black=14, white=87)
 ```
 
-`on` elige el lado: `left`, `right` o `middle` (este último solo en las versiones del XRP que tienen sensor central).
+`on` elige el lado: `left` o `right` (la placa del XRP no tiene sensor central).
+
+`black` y `white` son lo que **ese sensor** lee sobre tu negro y sobre tu blanco. Con ellos, 0 es tu línea y 100 es tu suelo en los dos sensores, aunque uno lea distinto del otro o la lona cambie. Los mides con el programa `calibrar_sensor_linea.py` ([Sensores](#/sensors/calibrar-los-sensores-de-linea)). Si dejas 0 y 100, no se corrige nada.
 
 ### Modo de ejecución
 
 @block pyb_setup_runmode
 
 ```python
-run_with_button(main)    # por defecto: el botón empieza, detiene y repite
+run_with_button(main)    # por defecto: el botón empieza, detiene y repite; al terminar solo, sale
 run_task(main())         # "once, when RUN is pressed": corre una vez al pulsar RUN
 ```
 

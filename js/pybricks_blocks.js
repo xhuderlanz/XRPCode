@@ -39,6 +39,7 @@
     // Tipos de dispositivo: tipo de bloque de configuracion y nombre por defecto
     const DEVICE_KINDS = {
         motor: { setup: "pyb_setup_motor", label: "motor" },
+        servo: { setup: "pyb_setup_servo", label: "servo" },
         drivebase: { setup: "pyb_setup_drivebase", label: "drive base" },
         distance: { setup: "pyb_setup_distance", label: "distance sensor" },
         light: { setup: "pyb_setup_light", label: "light sensor" },
@@ -133,8 +134,9 @@
     choiceShadow("pyb_then", [["hold", "Stop.HOLD"], ["brake", "Stop.BRAKE"], ["coast", "Stop.COAST"], ["continue", "Stop.NONE"]]);
     choiceShadow("pyb_stop_kind", [["hold", "hold"], ["brake", "brake"], ["coast", "stop"]]);
     choiceShadow("pyb_port", [["A", "Port.A"], ["B", "Port.B"], ["C", "Port.C"], ["D", "Port.D"]]);
+    choiceShadow("pyb_servo_port", [["S1", "Port.S1"], ["S2", "Port.S2"], ["S3", "Port.S3"], ["S4", "Port.S4"]]);
     choiceShadow("pyb_direction", [["⟳ clockwise", "Direction.CLOCKWISE"], ["⟲ counterclockwise", "Direction.COUNTERCLOCKWISE"]]);
-    choiceShadow("pyb_side", [["left", "Side.LEFT"], ["right", "Side.RIGHT"], ["middle", "Side.MIDDLE"]], "pyb_sensor");
+    choiceShadow("pyb_side", [["left", "Side.LEFT"], ["right", "Side.RIGHT"]], "pyb_sensor");
     choiceShadow("pyb_button", [["center", "Button.CENTER"]], "pyb_sensor");
     choiceShadow("pyb_stop_button", [["center", "Button.CENTER"], ["none", "None"]], "pyb_hub");
     choiceShadow("pyb_color", [["red", "Color.RED"], ["orange", "Color.ORANGE"], ["yellow", "Color.YELLOW"],
@@ -278,6 +280,23 @@
         return "";
     };
 
+    // Los bloques de dispositivo solo valen dentro de set up. Su conexion tiene tipo "pyb_setup", pero
+    // Blockly deja conectarlos debajo de cualquier bloque sin tipo (por ejemplo debajo de program); ahi
+    // el dispositivo se creaba dentro de main() y las tareas no lo veian (NameError). Se sacan con aviso.
+    function keepInSetup(block) {
+        block.setOnChange(function (e) {
+            if (this.isInFlyout || !this.workspace || this.workspace.isDragging()) return;
+            let p = this.getPreviousBlock();
+            if (!p) return;                                   // suelto en el espacio de trabajo
+            while (p && /^pyb_setup_/.test(p.type)) p = p.getPreviousBlock();
+            if (!p || p.type === "pyb_setup") return;
+            this.unplug(true);
+            this.moveBy(60, 40);
+            this.setWarningText("Este bloque va dentro de set up, junto a los motores y la base.");
+            setTimeout(() => { try { this.setWarningText(null); } catch (err) { /* bloque borrado */ } }, 5000);
+        });
+    }
+
     function setupBlock(type, icon, defaultName, label, build, code) {
         Blockly.Blocks[type] = {
             init: function () {
@@ -288,7 +307,8 @@
                 this.setPreviousStatement(true, "pyb_setup");
                 this.setNextStatement(true, "pyb_setup");
                 this.setInputsInline(true);
-                this.setStyle(icon === "motor" || icon === "drivebase" ? "pyb_action" : "pyb_sensor");
+                this.setStyle(icon === "motor" || icon === "drivebase" || icon === "servo" ? "pyb_action" : "pyb_sensor");
+                keepInSetup(this);
             },
         };
         GEN[type] = function (block) {
@@ -301,6 +321,12 @@
         choiceInput(b, "DIR", "pyb_direction", "Direction.CLOCKWISE", "with forward");
     }, function (b) {
         return "Motor(" + v(b, "PORT", "Port.A") + ", " + v(b, "DIR", "Direction.CLOCKWISE") + ")";
+    });
+
+    setupBlock("pyb_setup_servo", "servo", "servo", null, function (b) {
+        choiceInput(b, "PORT", "pyb_servo_port", "Port.S1", "on");
+    }, function (b) {
+        return "Servo(" + v(b, "PORT", "Port.S1") + ")";
     });
 
     setupBlock("pyb_setup_drivebase", "drivebase", "drive base", null, function (b) {
@@ -318,8 +344,11 @@
 
     setupBlock("pyb_setup_light", "light", "light sensor", null, function (b) {
         choiceInput(b, "SIDE", "pyb_side", "Side.LEFT", "on");
+        numInput(b, "BLACK", 0, "", "black");
+        numInput(b, "WHITE", 100, "", "white");
+        b.setTooltip("black y white: lo que lee ESE sensor sobre tu negro y sobre tu blanco (sale de examples/calibrar_sensor_linea.py). Asi 0 es tu linea y 100 tu suelo. Con 0 y 100 no se corrige nada.");
     }, function (b) {
-        return "LightSensor(" + v(b, "SIDE", "Side.LEFT") + ")";
+        return "LightSensor(" + v(b, "SIDE", "Side.LEFT") + ", black=" + v(b, "BLACK", "0") + ", white=" + v(b, "WHITE", "100") + ")";
     });
 
     setupBlock("pyb_setup_watch", "watch", "watch", null, function () { }, function () {
@@ -339,11 +368,53 @@
             this.setNextStatement(true, "pyb_setup");
             this.setInputsInline(true);
             this.setStyle("pyb_action");
-            this.setTooltip("Para motores con otro encoder (por ejemplo TT de Yahboom: 2340 cuentas por vuelta). 'counts down (reversed)': el encoder cuenta hacia abajo con potencia positiva. Ponlo despues del bloque del motor.");
+            keepInSetup(this);
+            this.setTooltip("Para motores con otro encoder (por ejemplo TT de Yahboom: unas 2535 cuentas por vuelta). 'counts down (reversed)': el encoder cuenta hacia abajo con potencia positiva. Ponlo despues del bloque del motor.");
         },
     };
     GEN["pyb_setup_encoder"] = function (b) {
         return dev(b) + ".set_encoder(" + v(b, "CPR", "585") + ", " + b.getFieldValue("REV") + ")\n";
+    };
+
+    // Aceleraciones de la base segun el sentido (va en set up): la libreria elige sola
+    Blockly.Blocks["pyb_setup_drive_accel"] = {
+        init: function () {
+            addHead(this, "drivebase");
+            deviceInput(this, "drivebase");
+            numInput(this, "FWD_START", 750, "mm/s²", "forward: start");
+            numInput(this, "FWD_BRAKE", 750, "mm/s²", "brake");
+            numInput(this, "REV_START", 750, "mm/s²", "backward: start");
+            numInput(this, "REV_BRAKE", 750, "mm/s²", "brake");
+            this.setPreviousStatement(true, "pyb_setup");
+            this.setNextStatement(true, "pyb_setup");
+            this.setInputsInline(true);
+            this.setStyle("pyb_action");
+            keepInSetup(this);
+            this.setTooltip("Aceleracion al arrancar y al frenar, hacia adelante y hacia atras. El robot usa sola la que toca segun el sentido. Ponlo despues del bloque de la base.");
+        },
+    };
+    GEN["pyb_setup_drive_accel"] = function (b) {
+        const pair = (x, y) => "(" + v(b, x, "750") + ", " + v(b, y, "750") + ")";
+        return dev(b) + ".settings(straight_acceleration=" + pair("FWD_START", "FWD_BRAKE") +
+            ", reverse_acceleration=" + pair("REV_START", "REV_BRAKE") + ")\n";
+    };
+
+    // Factor de escala del giroscopio (va en set up)
+    Blockly.Blocks["pyb_setup_gyro_scale"] = {
+        init: function () {
+            addHead(this, "gyro");
+            deviceInput(this, "hub");
+            numInput(this, "SCALE", 1, "", "gyro scale");
+            this.setPreviousStatement(true, "pyb_setup");
+            this.setNextStatement(true, "pyb_setup");
+            this.setInputsInline(true);
+            this.setStyle("pyb_sensor");
+            keepInSetup(this);
+            this.setTooltip("Corrige el giroscopio. 1 = sin corregir. Si el robot se queda corto al girar, pon un poco menos de 1 (por ejemplo 0.9955); si se pasa, un poco mas.");
+        },
+    };
+    GEN["pyb_setup_gyro_scale"] = function (b) {
+        return "hub.imu.set_scale(" + v(b, "SCALE", "1") + ")\n";
     };
 
     // -----------------------------------------------------------------------
@@ -459,6 +530,91 @@
     });
 
     // -----------------------------------------------------------------------
+    // Servos (no miden su posicion: el angulo es el ultimo enviado)
+    // -----------------------------------------------------------------------
+    modalBlock("pyb_servo_run", {
+        defaultMode: "target",
+        modes: [["towards", "target"], ["by", "angle"], ["forever", "forever"], ["for", "time"]],
+        head: function (b) {
+            addHead(b, "servo");
+            deviceInput(b, "servo");
+            numInput(b, "SPEED", 180, "°/s", "run at");
+            return b.appendDummyInput("MODEROW");
+        },
+        shape: function (b, m) {
+            if (m === "target") numInput(b, "ANGLE", 90, "°");
+            else if (m === "angle") numInput(b, "ANGLE", 30, "°");
+            else if (m === "time") numInput(b, "TIME", 1000, "ms");
+            if (m !== "forever") choiceInput(b, "THEN", "pyb_then", "Stop.HOLD", "then");
+        },
+        finish: function (b) {
+            statement(b, "pyb_action");
+            b.setTooltip("Mueve el servo a esa velocidad (con 0 °/s salta de golpe). towards: hasta ese angulo. by: tantos grados desde donde esta (negativo: al otro lado). forever: sigue moviendose y el programa continua, hasta el limite o hasta hold/coast. for: durante ese tiempo. then hold/brake: se queda haciendo fuerza; coast: lo suelta al llegar. Angulos de 0 a 200 °; muchos servos giran solo hasta 180.");
+        },
+        code: function (b, m) {
+            const d = dev(b), s = v(b, "SPEED", "180"), then = ", then=" + v(b, "THEN", "Stop.HOLD");
+            if (m === "forever") return d + ".run(" + s + ")\n";
+            if (m === "time") return "await " + d + ".run_time(" + s + ", " + v(b, "TIME", "1000") + then + ")\n";
+            const fn = m === "angle" ? "run_angle" : "run_target";
+            return "await " + d + "." + fn + "(" + s + ", " + v(b, "ANGLE", "90") + then + ")\n";
+        },
+    });
+
+    Blockly.Blocks["pyb_servo_stop"] = {
+        init: function () {
+            addHead(this, "servo");
+            deviceInput(this, "servo");
+            // por defecto "coast" (soltar): los programas guardados con el bloque "release" siguen igual
+            choiceInput(this, "KIND", "pyb_stop_kind", "stop", "stop");
+            statement(this, "pyb_action");
+            this.setTooltip("Para el servo. hold / brake: se queda quieto haciendo fuerza en ese angulo. coast: lo suelta (deja de hacer fuerza).");
+        },
+    };
+    GEN["pyb_servo_stop"] = function (b) {
+        return dev(b) + "." + v(b, "KIND", "stop") + "()\n";
+    };
+
+    Blockly.Blocks["pyb_servo_track"] = {
+        init: function () {
+            addHead(this, "servo");
+            deviceInput(this, "servo");
+            numInput(this, "ANGLE", 90, "°", "track target");
+            statement(this, "pyb_action");
+            this.setTooltip("Salta a ese angulo al instante y el programa sigue sin esperar. Para seguir un valor que cambia dentro de un bucle.");
+        },
+    };
+    GEN["pyb_servo_track"] = function (b) {
+        return dev(b) + ".track_target(" + v(b, "ANGLE", "90") + ")\n";
+    };
+
+    Blockly.Blocks["pyb_servo_reset_angle"] = {
+        init: function () {
+            addHead(this, "servo");
+            deviceInput(this, "servo");
+            numInput(this, "ANGLE", 90, "°", "it is now at");
+            statement(this, "pyb_sensor");
+            this.setTooltip("Le dice al programa en que angulo esta el servo, sin moverlo. Asi el primer movimiento es suave en vez de un salto.");
+        },
+    };
+    GEN["pyb_servo_reset_angle"] = function (b) {
+        return dev(b) + ".reset_angle(" + v(b, "ANGLE", "90") + ")\n";
+    };
+
+    Blockly.Blocks["pyb_servo_angle"] = {
+        init: function () {
+            addHead(this, "servo", true);
+            deviceInput(this, "servo");
+            this.appendDummyInput().appendField("get").appendField(new Blockly.FieldDropdown(
+                [["angle", "angle()"], ["speed", "speed()"], ["done", "done()"]]), "WHAT");
+            value(this, "pyb_sensor");
+            this.setTooltip("angle: el ultimo angulo enviado (el servo no puede medir su posicion). speed: grados/s con que se mueve ahora. done: si ya termino de moverse.");
+        },
+    };
+    GEN["pyb_servo_angle"] = function (b) {
+        return [dev(b) + "." + (b.getFieldValue("WHAT") || "angle()"), ORDER_MEMBER];
+    };
+
+    // -----------------------------------------------------------------------
     // Base de traccion
     // -----------------------------------------------------------------------
     modalBlock("pyb_drive_move", {
@@ -509,6 +665,27 @@
     };
     GEN["pyb_drive_start"] = function (b) {
         return dev(b) + ".drive(" + v(b, "SPEED") + ", " + v(b, "RATE") + ")\n";
+    };
+
+    // Seguir una linea con los dos sensores de luz (uno a cada lado de la linea)
+    Blockly.Blocks["pyb_follow_line"] = {
+        init: function () {
+            addHead(this, "drivebase");
+            deviceInput(this, "drivebase");
+            deviceInput(this, "light", "LEFT").appendField("follow line, left");
+            deviceInput(this, "light", "RIGHT").appendField("right");
+            numInput(this, "DIST", 300, "mm", "for");
+            numInput(this, "SPEED", 100, "mm/s", "at");
+            numInput(this, "GAIN", 0.8, "", "gain");
+            choiceInput(this, "THEN", "pyb_then", "Stop.HOLD", "then");
+            statement(this, "pyb_action");
+            this.setInputsInline(false);          // muchos datos: uno por fila, para que el bloque no sea larguisimo
+            this.setTooltip("Va por una linea con un sensor de luz a cada lado de ella, hasta recorrer esa distancia. Si se mueve en zigzag, baja gain o la velocidad; si se sale en las curvas, sube gain.");
+        },
+    };
+    GEN["pyb_follow_line"] = function (b) {
+        return "await " + dev(b) + ".follow_line(" + dev(b, "LEFT") + ", " + dev(b, "RIGHT") + ", " + v(b, "DIST", "300") +
+            ", speed=" + v(b, "SPEED", "100") + ", gain=" + v(b, "GAIN", "0.8") + ", then=" + v(b, "THEN", "Stop.HOLD") + ")\n";
     };
 
     Blockly.Blocks["pyb_drive_stop"] = {
@@ -566,20 +743,33 @@
     modalBlock("pyb_drive_configure", {
         defaultMode: "straight_speed",
         modes: [["drive speed", "straight_speed"], ["drive acceleration", "straight_acceleration"],
-            ["turn speed", "turn_rate"], ["turn acceleration", "turn_acceleration"]],
+            ["drive start + brake", "straight_accel_decel"],
+            ["turn speed", "turn_rate"], ["turn acceleration", "turn_acceleration"],
+            ["turn start + brake", "turn_accel_decel"]],
         head: function (b) {
             addHead(b, "drivebase");
             deviceInput(b, "drivebase");
             return b.appendDummyInput("MODEROW").appendField("configure");
         },
         shape: function (b, m) {
+            if (m === "straight_accel_decel" || m === "turn_accel_decel") {
+                const unit = m === "turn_accel_decel" ? "°/s²" : "mm/s²";
+                numInput(b, "VALUE", 750, unit, "start");
+                numInput(b, "DECEL", 750, unit, "brake");
+                return;
+            }
             const d = { straight_speed: [200, "mm/s"], straight_acceleration: [750, "mm/s²"], turn_rate: [150, "°/s"], turn_acceleration: [750, "°/s²"] }[m];
             numInput(b, "VALUE", d[0], d[1]);
         },
         finish: function (b) {
             statement(b, "pyb_action");
+            b.setTooltip("Velocidad y aceleracion de la base. 'start + brake' pone por separado la aceleracion al arrancar y al frenar; las otras opciones de aceleracion ponen la misma para las dos. Vale para los movimientos siguientes.");
         },
         code: function (b, m) {
+            if (m === "straight_accel_decel" || m === "turn_accel_decel") {
+                const arg = m === "turn_accel_decel" ? "turn_acceleration" : "straight_acceleration";
+                return dev(b) + ".settings(" + arg + "=(" + v(b, "VALUE", "750") + ", " + v(b, "DECEL", "750") + "))\n";
+            }
             return dev(b) + ".settings(" + m + "=" + v(b, "VALUE") + ")\n";
         },
     });
@@ -662,6 +852,7 @@
             this.setNextStatement(true, "pyb_setup");
             this.setInputsInline(true);
             this.setStyle("pyb_hub");
+            keepInSetup(this);
             this.setTooltip("Con el boton (por defecto): pulsa el boton del XRP para empezar, otra vez para detener y otra vez para repetir. 'once': el programa corre una vez al pulsar RUN y el boton solo lo detiene.");
         },
     };
@@ -1052,9 +1243,12 @@
                     blk("pyb_program"),
                     blk("pyb_setup_motor"),
                     blk("pyb_setup_encoder"),
+                    blk("pyb_setup_servo"),
                     blk("pyb_setup_drivebase"),
+                    blk("pyb_setup_drive_accel"),
                     blk("pyb_setup_distance"),
                     blk("pyb_setup_light"),
+                    blk("pyb_setup_gyro_scale"),
                     blk("pyb_setup_watch"),
                     blk("pyb_setup_runmode"),
                 ],
@@ -1068,10 +1262,12 @@
                     mode("pyb_drive_move", "arc_mm"),
                     blk("pyb_drive_start"),
                     blk("pyb_drive_stop"),
+                    blk("pyb_follow_line"),
                     blk("pyb_drive_use_gyro"),
                     blk("pyb_drive_reset"),
                     blk("pyb_drive_measure"),
                     mode("pyb_drive_configure", "straight_speed"),
+                    mode("pyb_drive_configure", "straight_accel_decel"),
                     mode("pyb_drive_configure", "turn_rate"),
                 ],
             },
@@ -1087,6 +1283,19 @@
                     blk("pyb_motor_reset_angle"),
                     blk("pyb_motor_measure"),
                     mode("pyb_motor_configure", "speed"),
+                ],
+            },
+            {
+                kind: "category", name: "Servos", colour: C.pyb_action[1], contents: [
+                    blk("pyb_setup_servo"),
+                    mode("pyb_servo_run", "target"),
+                    mode("pyb_servo_run", "angle"),
+                    mode("pyb_servo_run", "forever"),
+                    mode("pyb_servo_run", "time"),
+                    blk("pyb_servo_stop"),
+                    blk("pyb_servo_track"),
+                    blk("pyb_servo_reset_angle"),
+                    blk("pyb_servo_angle"),
                 ],
             },
             {
